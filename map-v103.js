@@ -160,7 +160,8 @@ async function show(){
    el('button',{class:'btn sm',onclick:()=>{M.f={brand:'',spv:'',q:'',modes:{darat:true,laut:true,udara:true}};show();}},'Tampilkan semua')),
   el('div',{class:'mp-modes',role:'group','aria-label':'Jalur distribusi'},el('b',{},'Jalur distribusi dari DC:'),...Object.entries(MODES).map(([k,m])=>{const c=el('input',{type:'checkbox'});c.checked=!!M.f.modes[k];c.onchange=()=>{M.f.modes[k]=c.checked;refresh();};return el('label',{class:'mp-mode'},c,el('i',{style:`--c:${m.c}`,class:'mp-mline mp-l-'+k}),m.icon+' '+m.t);})),
   M.poiBar=el('div',{class:'mp-poibar'}),
-  el('div',{class:'mp-wrap'},mapEl,el('div',{class:'mp-side'},M.editEl=el('div',{class:'mp-editbar',hidden:''}),M.toolEl=el('div',{class:'mp-tool',hidden:''}),M.poiSide=el('div',{class:'mp-poiside',hidden:''}),side)),
+  el('div',{class:'mp-wrap'},mapEl,el('div',{class:'mp-side'},M.editEl=el('div',{class:'mp-editbar',hidden:''}),M.poiSide=el('div',{class:'mp-poiside',hidden:''}),side)),
+  M.toolEl=el('section',{class:'mp-tool mp-toolwide',hidden:'','aria-live':'polite'}),
   el('p',{class:'sub mp-note'},'Peta © Esri · © OpenStreetMap contributors. Titik bertanda "perkiraan" dibuat dari alamat; Master dapat menyesuaikan titik dan jalur lewat tombol Atur titik & jalur. Jalur adalah gambaran rute (bukan rute jalan sebenarnya); jarak & waktu perkiraan.'));
  let t=null;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{M.f.q=q.value.trim();refresh();},200);};
  function refresh(){const vis=draw(list)||[];listPanel(side,list,vis);}
@@ -201,25 +202,36 @@ function bearing(a,b){const t=x=>x*Math.PI/180,y=Math.sin(t(b[1]-a[1]))*Math.cos
    V105: server cadangan (FOSSGIS) bila server utama sibuk, pilih rute tercepat dari beberapa alternatif,
    dan catat seberapa jauh titik awal/akhir dirapatkan ke jalan (indikator akurasi titik). */
 const OSRMS=['https://router.project-osrm.org','https://routing.openstreetmap.de/routed-car'],OSRM=OSRMS[0],RC=new Map();
-async function osrmGet(path){let last;for(const base of OSRMS){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),15000);
-  try{const r=await fetch(base+path,{signal:ac.signal});if(!r.ok){last=Error('HTTP '+r.status);continue;}const j=await r.json();if(j.code==='Ok'||j.code==='NoRoute')return j;last=Error(j.code);}catch(e){last=e;}finally{clearTimeout(to);}}
- throw last||Error('routing');}
-function road(a,b){const k=a.join()+'|'+b.join();if(RC.has(k))return RC.get(k);
- const pr=osrmGet(`/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true&alternatives=true`).then(j=>{
-  if(j.code!=='Ok'||!j.routes?.length)return null;const r=[...j.routes].sort((x,y)=>x.duration-y.duration)[0],roads=new Map();let ferry=0;
+/* V106: kedua server rute ditanya bersamaan (yang tercepat dipakai), hasil disimpan 14 hari di browser,
+   dan rute antar toko / bandara→toko yang sudah dihitung GitHub Actions (poi-cache-v105.json) dipakai langsung. */
+async function osrmGet(path){const acs=[],tasks=OSRMS.map(base=>{const ac=new AbortController();acs.push(ac);const to=setTimeout(()=>ac.abort(),12000);
+  return fetch(base+path,{signal:ac.signal}).then(r=>r.ok?r.json():Promise.reject(Error('HTTP '+r.status))).then(j=>{if(j.code==='Ok'||j.code==='NoRoute')return j;throw Error(j.code);}).finally(()=>clearTimeout(to));});
+ try{const j=await Promise.any(tasks);acs.forEach(a=>a.abort());return j;}catch(e){throw (e.errors&&e.errors[0])||e;}}
+const RT_LS='rt106:',k5=p=>p.map(v=>(+v).toFixed(5)).join(',');
+function preRoutes(){return (M.pre&&M.pre.routes)||null;}
+function loadPre(){if(M.preP)return M.preP;M.preP=(window.MAPPOI104&&MAPPOI104.sharedData?MAPPOI104.sharedData():fetch('poi-cache-v105.json?d='+new Date().toISOString().slice(0,10)).then(r=>r.ok?r.json():null)).then(j=>{M.pre=j||{};return M.pre;}).catch(()=>{M.pre={};return M.pre;});return M.preP;}
+function road(a,b){const k=k5(a)+'|'+k5(b);if(RC.has(k))return RC.get(k);
+ const pr=(async()=>{await Promise.race([loadPre(),new Promise(r=>setTimeout(r,1500))]);const pre=preRoutes();if(pre&&pre[k])return pre[k];
+  try{const v=JSON.parse(localStorage.getItem(RT_LS+k)||'null');if(v&&Date.now()-v.t<14*864e5)return v.r;}catch(e){}
+  const j=await osrmGet(`/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true&alternatives=true`);
+  if(j.code!=='Ok'||!j.routes?.length){try{localStorage.setItem(RT_LS+k,JSON.stringify({t:Date.now(),r:null}));}catch(e){}return null;}
+  const r=[...j.routes].sort((x,y)=>x.duration-y.duration)[0],roads=new Map();let ferry=0;
   for(const leg of r.legs)for(const st of leg.steps){if(st.mode==='ferry'){ferry+=st.distance;continue;}const n=[st.ref,st.name].filter(Boolean).join(' · ').trim();if(n)roads.set(n,(roads.get(n)||0)+st.distance);}
-  const alt=j.routes.filter(x=>x!==r).sort((x,y)=>x.distance-y.distance)[0];
-  return {km:r.distance/1000,min:r.duration/60,line:r.geometry.coordinates.map(c=>[c[1],c[0]]),roads:[...roads].sort((x,y)=>y[1]-x[1]).slice(0,5).map(x=>x[0]),ferryKm:ferry/1000,
+  const alt=j.routes.filter(x=>x!==r).sort((x,y)=>x.distance-y.distance)[0],step=Math.max(1,Math.floor(r.geometry.coordinates.length/400));
+  const out={km:r.distance/1000,min:r.duration/60,line:r.geometry.coordinates.filter((c,i,arr)=>i%step===0||i===arr.length-1).map(c=>[+c[1].toFixed(5),+c[0].toFixed(5)]),roads:[...roads].sort((x,y)=>y[1]-x[1]).slice(0,5).map(x=>x[0]),ferryKm:ferry/1000,
    snapA:j.waypoints?.[0]?.distance||0,snapB:j.waypoints?.[1]?.distance||0,altKm:alt&&alt.distance<r.distance*0.93?alt.distance/1000:null,altMin:alt?alt.duration/60:null};
- }).catch(()=>{RC.delete(k);return undefined;});RC.set(k,pr);return pr;}
-/* titik terminal penumpang bandara dari OpenStreetMap (bukan titik tengah landasan) — rute bandara jadi dimulai dari pintu terminal */
+  try{localStorage.setItem(RT_LS+k,JSON.stringify({t:Date.now(),r:out}));}catch(e){}return out;})().catch(()=>{RC.delete(k);return undefined;});
+ RC.set(k,pr);return pr;}
+/* titik terminal penumpang bandara: dari data siap pakai / simpanan browser; bila belum ada dipakai titik bandara dulu dan
+   terminal dicari di latar belakang (tidak menahan perhitungan rute) */
 const TERM_LS='term105:';
-async function terminalOf(a){try{const v=JSON.parse(localStorage.getItem(TERM_LS+a.code)||'null');if(v&&Date.now()-v.t<30*864e5)return v.ll||a.ll;}catch(e){}
+function terminalNow(a){const pre=M.pre&&M.pre.terminals&&M.pre.terminals[a.code];if(pre)return pre;try{const v=JSON.parse(localStorage.getItem(TERM_LS+a.code)||'null');if(v&&v.ll)return v.ll;}catch(e){}return null;}
+async function terminalOf(a){await Promise.race([loadPre(),new Promise(r=>setTimeout(r,1500))]);const t=terminalNow(a);if(t)return t;termLookup(a);return a.ll;}
+function termLookup(a){if((M.termBusy||(M.termBusy={}))[a.code])return;M.termBusy[a.code]=1;
  const q=`[out:json][timeout:15];(way["aeroway"="terminal"](around:5000,${a.ll[0]},${a.ll[1]});relation["aeroway"="terminal"](around:5000,${a.ll[0]},${a.ll[1]}););out center bb;`;
- for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){try{const j=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)}).then(r=>r.ok?r.json():null);if(!j)continue;
+ (async()=>{for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){try{const j=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)}).then(r=>r.ok?r.json():null);if(!j)continue;
    const best=(j.elements||[]).filter(e=>e.center).map(e=>({e,area:e.bounds?(e.bounds.maxlat-e.bounds.minlat)*(e.bounds.maxlon-e.bounds.minlon):0})).sort((x,y)=>y.area-x.area)[0];
-   const ll=best?[+best.e.center.lat.toFixed(6),+best.e.center.lon.toFixed(6)]:null;try{localStorage.setItem(TERM_LS+a.code,JSON.stringify({ll,t:Date.now()}));}catch(e){}return ll||a.ll;}catch(e){}}
- return a.ll;}
+   try{localStorage.setItem(TERM_LS+a.code,JSON.stringify({ll:best?[+best.e.center.lat.toFixed(6),+best.e.center.lon.toFixed(6)]:null,t:Date.now()}));}catch(e){}return;}catch(e){}}})();}
 const gdir=(a,b)=>`https://www.google.com/maps/dir/?api=1&origin=${a[0]},${a[1]}&destination=${b[0]},${b[1]}&travelmode=driving`;
 function places(){return [...(M.list||stores()).map(s=>({id:'s:'+s.key,name:s.name,ll:(M.edit.pending[s.key]||s.ll),kind:'toko',s})),...AIRPORTS.map(a=>({id:'a:'+a.code,name:'✈ '+a.name+' ('+a.code+')',ll:a.ll,kind:'bandara',a}))];}
 function airMarkers(){if(!M.map)return;M.airLayer=L.layerGroup().addTo(M.map);for(const a of AIRPORTS)L.marker(a.ll,{icon:L.divIcon({className:'mp-pin',iconSize:[26,26],iconAnchor:[13,13],html:'<div class="mp-air">✈</div>'}),title:a.name,zIndexOffset:-200}).bindTooltip(`${a.name} (${a.code}) · ${a.city}${a.note?'<br><i>'+a.note+'</i>':''}`,{className:'mp-tip',direction:'top'}).addTo(M.airLayer);}
@@ -288,7 +300,7 @@ function storeForm(key){if(!master()){toast('Masuk sebagai Master untuk menambah
  setTimeout(()=>name.focus(),50);}
 async function saveExtras(list){const value=JSON.stringify(list);await DB.write('app_settings',[{key:XKEY,value}],'key');S.settings[XKEY]=value;}
 /* ---------- panel alat: jarak antar toko & bandara → toko ---------- */
-function tool(kind,key){M.toolState={kind,key};paintTool();document.getElementById('mp-map')?.scrollIntoView({block:'nearest',behavior:'smooth'});}
+function tool(kind,key){M.toolState={kind,key};paintTool();requestAnimationFrame(()=>{const t=M.toolEl;if(!t)return;const r=t.getBoundingClientRect();if(r.top>innerHeight-120||r.top<0)window.scrollBy({top:r.top-innerHeight*0.45,behavior:'smooth'});});}
 function selPlace(val,opts,on){const s=el('select',{});const g1=el('optgroup',{label:'Toko'}),g2=el('optgroup',{label:'Bandara'});for(const o of opts)(o.kind==='toko'?g1:g2).append(el('option',{value:o.id,selected:o.id===val?'':null},o.name));s.append(g1);if(opts.some(o=>o.kind!=='toko'))s.append(g2);s.onchange=()=>on(s.value);return s;}
 function drawRoute(r,a,b,c){if(!M.toolLayer)return;M.toolLayer.clearLayers();const pts=r&&r.line?r.line:[a,b];
  L.polyline(pts,{color:'#fff',weight:8,opacity:.9}).addTo(M.toolLayer);L.polyline(pts,{color:c||'#e11d48',weight:5,opacity:.95,dashArray:r&&r.line?null:'6 8'}).addTo(M.toolLayer);
@@ -304,7 +316,7 @@ function routeCard(r,a,b,straight,title){const box=el('div',{class:'mp-rc'});box
  box.append(el('div',{class:'mp-act'},el('a',{href:gdir(a,b),target:'_blank',rel:'noopener'},'Buka rute di Google Maps (lalu lintas terkini)')));return box;}
 function approxWarn(...xs){const a=xs.filter(o=>o&&o.s&&!o.s.exact);return a.length?el('p',{class:'note warn'},'⚠ Titik '+a.map(o=>o.s.name).join(' & ')+' masih perkiraan, jadi jarak bisa meleset. '+(master()?'Geser penanda (✋) atau isi lat, lng di "Atur titik & jalur".':'Minta Master menyesuaikan titiknya.')):'';}
 async function paintTool(){const t=M.toolState,host=M.toolEl;if(!host)return;if(!t){host.hidden=true;host.replaceChildren();M.toolLayer?.clearLayers();return;}host.hidden=false;
- const opts=places(),close=el('button',{class:'btn sm',onclick:()=>{M.toolState=null;paintTool();}},'Tutup'),out=el('div',{class:'mp-tout'},el('p',{class:'sub'},'Menghitung rute jalan…'));
+ const opts=places(),close=el('button',{class:'btn sm',onclick:()=>{M.toolState=null;paintTool();}},'Tutup'),out=el('div',{class:'mp-tout'},el('div',{class:'mp-calc'},el('i'),'Menghitung rute jalan…'));
  if(t.kind==='dist'){t.a=t.a||(t.key?'s:'+t.key:opts[0].id);t.b=t.b||(opts.find(o=>o.kind==='toko'&&o.id!==t.a)||opts[1]).id;
   const A=opts.find(o=>o.id===t.a)||opts[0],B=opts.find(o=>o.id===t.b)||opts[1];
   host.replaceChildren(el('div',{class:'mp-th'},el('b',{},'📏 Jarak antar toko'),el('label',{},'Dari ',selPlace(t.a,opts,v=>{t.a=v;paintTool();})),el('button',{class:'btn sm',title:'Tukar',onclick:()=>{[t.a,t.b]=[t.b,t.a];paintTool();}},'⇄'),el('label',{},'Ke ',selPlace(t.b,opts,v=>{t.b=v;paintTool();})),close),out);
@@ -336,7 +348,9 @@ async function paintTool(){const t=M.toolState,host=M.toolEl;if(!host)return;if(
 /* ---------- tabel jarak jalan semua toko (OSRM table) ---------- */
 async function matrix(list){const {box,modal}=opsModal('Tabel jarak antar toko'),pts=list.map(s=>M.edit.pending[s.key]||s.ll);
  box.append(el('p',{class:'sub'},'Jarak jalan (km) dan perkiraan waktu mobil antar toko, dihitung dari data jalan OpenStreetMap. "Udara/laut" = tidak tersambung jalan darat (beda pulau); angka abu-abu = garis lurus.'));const hold=el('div',{class:'mp-mx'},el('p',{class:'sub'},'Menghitung…'));box.append(hold);
- let d=null,t=null;try{const j=await osrmGet(`/table/v1/driving/${pts.map(p=>p[1]+','+p[0]).join(';')}?annotations=distance,duration`);if(j.code==='Ok'){d=j.distances;t=j.durations;}}catch(e){}
+ let d=null,t=null;await Promise.race([loadPre(),new Promise(r=>setTimeout(r,1500))]);const pre=preRoutes();
+ if(pre){const n=pts.length,dd=[],tt=[];let ok=true;for(let i=0;i<n&&ok;i++){dd.push([]);tt.push([]);for(let j=0;j<n;j++){if(i===j){dd[i].push(0);tt[i].push(0);continue;}const r=pre[k5(pts[i])+'|'+k5(pts[j])];if(r===undefined){ok=false;break;}dd[i].push(r?r.km*1000:null);tt[i].push(r?r.min*60:null);}}if(ok){d=dd;t=tt;}}
+ if(!d){try{const j=await osrmGet(`/table/v1/driving/${pts.map(p=>p[1]+','+p[0]).join(';')}?annotations=distance,duration`);if(j.code==='Ok'){d=j.distances;t=j.durations;}}catch(e){}}
  const appx=list.filter(s=>!s.exact);if(appx.length)box.insertBefore(el('p',{class:'note warn'},'Titik '+appx.map(s=>s.name).join(', ')+' masih perkiraan — jarak dari/ke toko tersebut bisa meleset sampai beberapa km.'),hold);
  const short=n=>n.replace(/^TIGALAPANKAOS\s+/,'TLK ').replace(/^MAMU\s+/,'MAMU ');
  const tbl=el('table',{class:'mp-mxt','data-enh':'1'},el('thead',{},el('tr',{},el('th',{},''),...list.map(s=>el('th',{},short(s.name))))),el('tbody',{},...list.map((a,i)=>el('tr',{},el('th',{},short(a.name)),...list.map((b,j)=>{if(i===j)return el('td',{class:'mx-0'},'—');const v=d&&d[i][j],tt=t&&t[i][j],sl=km(pts[i],pts[j]);
@@ -349,8 +363,13 @@ document.head.append(el('style',{id:'map-v103'},`.mp-map{position:relative;z-ind
 .mp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}.mp-stat{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column}.mp-stat span{font-size:12px;color:var(--ink-2)}.mp-stat b{font-size:20px}
 .mp-editbar{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;background:rgba(224,122,63,.10);border:1px solid rgba(224,122,63,.45);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:13px}.mp-pend{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:12px}
 .mp-tool{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:10px 12px;margin:0 0 10px}.mp-th{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mp-th label{display:flex;gap:6px;align-items:center;font-size:13px}.mp-th select{max-width:260px}.mp-th>button:last-child{margin-left:auto}
-.mp-side{display:flex;flex-direction:column;gap:8px;min-height:0}.mp-side>.mp-list{flex:1 1 auto;min-height:120px}.mp-side>.mp-tool,.mp-side>.mp-editbar{flex:0 1 auto;max-height:72%;overflow:auto;margin:0}@media(max-width:860px){.mp-side>.mp-tool,.mp-side>.mp-editbar{max-height:none}}@media(min-width:861px){.mp-wrap:has(.mp-tool:not([hidden])){grid-template-columns:minmax(0,1fr) 380px}}
-.mp-th>b{flex-basis:100%}.mp-th label{flex:1 1 140px}.mp-th label select{flex:1;min-width:0;max-width:none}
+.mp-side{display:flex;flex-direction:column;gap:8px;min-height:0}.mp-side>.mp-list{flex:1 1 auto;min-height:120px}.mp-side>.mp-tool,.mp-side>.mp-editbar{flex:0 1 auto;max-height:72%;overflow:auto;margin:0}@media(max-width:860px){.mp-side>.mp-tool,.mp-side>.mp-editbar{max-height:none}}
+.mp-toolwide{margin:12px 0 0;padding:14px 16px;border:1px solid var(--ring);border-radius:16px;background:var(--surface);box-shadow:0 6px 24px rgba(15,23,42,.08)}
+.mp-toolwide .mp-th{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.mp-toolwide .mp-th>b{font-size:16px;flex:0 0 auto;margin-right:6px}.mp-toolwide .mp-th label{flex:1 1 230px;font-size:13px}.mp-toolwide .mp-th label select{flex:1;min-width:0;max-width:none;height:36px}.mp-toolwide .mp-th>button:last-child{margin-left:auto}
+.mp-toolwide .mp-tout{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}.mp-toolwide .mp-tout>.note,.mp-toolwide .mp-tout>.sub{grid-column:1/-1;margin:0}
+.mp-toolwide .mp-rc{padding:12px 14px;background:var(--surface-2)}.mp-toolwide .mp-rh b{font-size:14.5px}.mp-toolwide .mp-rk{gap:22px}.mp-toolwide .mp-rk b{font-size:22px}.mp-toolwide .mp-via{font-size:13px}
+.mp-toolwide .mp-airs{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.mp-toolwide .mp-airc{padding:10px 12px}.mp-toolwide .mp-airc span{font-size:14px}
+.mp-calc{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2)}.mp-calc i{width:14px;height:14px;border-radius:50%;border:2px solid #7c3aed;border-top-color:transparent;animation:mpspin .8s linear infinite}@keyframes mpspin{to{transform:rotate(360deg)}}
 .mp-tout{margin-top:8px;display:grid;gap:8px}.mp-tout>.sub{grid-column:1/-1;margin:0}.mp-rc{border:1px solid var(--ring);border-radius:12px;padding:10px}.mp-rh{margin-bottom:6px}.mp-rk{display:flex;gap:16px;flex-wrap:wrap}.mp-rk div{display:flex;flex-direction:column}.mp-rk small{color:var(--ink-2);font-size:11px}.mp-rk b{font-size:17px}.mp-via{font-size:12.5px;margin:8px 0 4px}.mp-steps{margin:4px 0;padding-left:18px;font-size:13px;display:grid;gap:4px}
 .mp-airs{display:grid;gap:6px}.mp-airc{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;border:1px solid var(--ring);border-radius:10px;padding:8px 10px;background:var(--surface);cursor:pointer;font:inherit;color:inherit}.mp-airc.on{border-color:#7c3aed;box-shadow:0 0 0 2px rgba(124,58,237,.2)}.mp-airc small{color:var(--ink-2)}.mp-airc span{font-size:13px;font-weight:600}.mp-airc i{font-size:11.5px;color:#b45309}
 .mp-air{width:26px;height:26px;border-radius:50%;background:#7c3aed;color:#fff;display:grid;place-items:center;font-size:14px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}.mp-ab{width:22px;height:22px;border-radius:50%;background:#e11d48;color:#fff;display:grid;place-items:center;font:700 12px sans-serif;border:2px solid #fff}.mp-act2{margin-top:4px}

@@ -187,6 +187,125 @@ def fetch_store(ll):
     return sorted(seen.values(), key=lambda x: (x[1], x[2]))
 
 
+OSRMS = ["https://router.project-osrm.org", "https://routing.openstreetmap.de/routed-car"]
+
+
+def airports():
+    src = open(os.path.join(ROOT, "map-v103.js"), encoding="utf-8").read()
+    block = re.search(r"const AIRPORTS=\[(.*?)\];", src, re.S).group(1)
+    return [{"code": c, "ll": [float(a), float(b)]} for c, a, b in re.findall(r"code:'([A-Z]+)'.*?ll:\[(-?\d+\.?\d*),(-?\d+\.?\d*)\]", block)]
+
+
+def terminal(a):
+    q = (f'[out:json][timeout:25];(way["aeroway"="terminal"](around:5000,{a["ll"][0]},{a["ll"][1]});'
+         f'relation["aeroway"="terminal"](around:5000,{a["ll"][0]},{a["ll"][1]}););out center bb;')
+    els = overpass(q, 0)
+    best = None
+    for e in els:
+        if not e.get("center"):
+            continue
+        b = e.get("bounds") or {}
+        area = (b.get("maxlat", 0) - b.get("minlat", 0)) * (b.get("maxlon", 0) - b.get("minlon", 0))
+        if best is None or area > best[0]:
+            best = (area, [round(e["center"]["lat"], 6), round(e["center"]["lon"], 6)])
+    return best[1] if best else None
+
+
+def km(a, b):
+    r = math.pi / 180
+    h = math.sin((b[0] - a[0]) * r / 2) ** 2 + math.cos(a[0] * r) * math.cos(b[0] * r) * math.sin((b[1] - a[1]) * r / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(h))
+
+
+def k5(p):
+    return ",".join(f"{v:.5f}" for v in p)
+
+
+def osrm_route(a, b):
+    """Ringkasan rute sama dengan road() di map-v103.js (rute tercepat, nama jalan utama, ferry, alternatif)."""
+    path = f"/route/v1/driving/{a[1]},{a[0]};{b[1]},{b[0]}?overview=simplified&geometries=geojson&steps=true&alternatives=true"
+    last = None
+    for attempt in range(4):
+        base = OSRMS[attempt % len(OSRMS)]
+        try:
+            j = http(base + path, timeout=60)
+            if j.get("code") == "NoRoute":
+                return None
+            if j.get("code") != "Ok" or not j.get("routes"):
+                raise RuntimeError(j.get("code"))
+            routes = sorted(j["routes"], key=lambda x: x["duration"])
+            r = routes[0]
+            roads, ferry = {}, 0.0
+            for leg in r["legs"]:
+                for st in leg["steps"]:
+                    if st.get("mode") == "ferry":
+                        ferry += st["distance"]
+                        continue
+                    n = " · ".join(x for x in (st.get("ref"), st.get("name")) if x).strip()
+                    if n:
+                        roads[n] = roads.get(n, 0) + st["distance"]
+            alts = sorted((x for x in j["routes"] if x is not r), key=lambda x: x["distance"])
+            alt = alts[0] if alts else None
+            wps = j.get("waypoints") or [{}, {}]
+            return {"km": round(r["distance"] / 1000, 3), "min": round(r["duration"] / 60, 2),
+                    "line": [[round(c[1], 5), round(c[0], 5)] for c in r["geometry"]["coordinates"]],
+                    "roads": [n for n, _ in sorted(roads.items(), key=lambda x: -x[1])[:5]], "ferryKm": round(ferry / 1000, 2),
+                    "snapA": round(wps[0].get("distance", 0)), "snapB": round(wps[-1].get("distance", 0)),
+                    "altKm": round(alt["distance"] / 1000, 3) if alt and alt["distance"] < r["distance"] * 0.93 else None,
+                    "altMin": round(alt["duration"] / 60, 2) if alt else None}
+        except Exception as e:
+            last = e
+            time.sleep(3 + attempt * 3)
+    raise RuntimeError(f"OSRM gagal: {last}")
+
+
+def rev(r):
+    if not r:
+        return r
+    x = dict(r)
+    x["line"] = list(reversed(r["line"]))
+    x["snapA"], x["snapB"] = r.get("snapB", 0), r.get("snapA", 0)
+    return x
+
+
+def build_routes(pts):
+    """Rute jalan antar semua toko + toko ↔ bandara terdekat (dari terminal penumpang)."""
+    terms, routes = {}, {}
+    aps = airports()
+    for a in aps:
+        try:
+            t = terminal(a)
+        except Exception as e:
+            print("  terminal", a["code"], "gagal:", e)
+            t = None
+        if t:
+            terms[a["code"]] = t
+        time.sleep(2)
+    stores = sorted(pts.values(), key=lambda v: v["name"])
+    pairs = []
+    for i, s1 in enumerate(stores):
+        for s2 in stores[i + 1:]:
+            pairs.append((s1["ll"], s2["ll"]))
+        near = sorted(aps, key=lambda a: km(a["ll"], s1["ll"]))
+        pick = [a for i2, a in enumerate(near) if i2 < 2 or a["code"] == "UPG"][:3]
+        for a in pick:
+            pairs.append((terms.get(a["code"], a["ll"]), s1["ll"]))
+    for n, (a, b) in enumerate(pairs):
+        key = k5(a) + "|" + k5(b)
+        if key in routes:
+            continue
+        try:
+            r = osrm_route(a, b)
+        except Exception as e:
+            print("  rute gagal", key, e)
+            continue
+        routes[key] = r
+        routes[k5(b) + "|" + k5(a)] = rev(r)
+        time.sleep(1.1)
+    print(f"Rute tersimpan: {len(routes)} arah, terminal: {list(terms)}")
+    return terms, routes
+
+
 def main():
     pts = store_points()
     only = os.environ.get("POI_ONLY", "").strip()
@@ -218,8 +337,21 @@ def main():
         print("Tidak ada data yang bisa disimpan.")
         return 1
     wita = datetime.now(timezone.utc) + timedelta(hours=8)
+    terms, routes = ({}, {})
+    if not only and os.environ.get("POI_ROUTES", "1") != "0":
+        try:
+            terms, routes = build_routes(pts)
+        except Exception as e:
+            print("WARN rute:", e)
+    if not routes and os.path.exists(OUT):
+        try:
+            prev = json.load(open(OUT, encoding="utf-8"))
+            terms, routes = prev.get("terminals", {}), prev.get("routes", {})
+        except Exception:
+            pass
     doc = {"generated": wita.strftime("%Y-%m-%d %H:%M WITA"), "radius": RADIUS,
-           "source": "© OpenStreetMap contributors (ODbL) via Overpass API", "stores": stores}
+           "source": "© OpenStreetMap contributors (ODbL) via Overpass API; rute: OSRM", "stores": stores,
+           "terminals": terms, "routes": routes}
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, separators=(",", ":"))
     print(f"Tersimpan {OUT}: {len(stores)} toko, {sum(len(s['items']) for s in stores.values())} tempat. Gagal: {failed or '-'}")

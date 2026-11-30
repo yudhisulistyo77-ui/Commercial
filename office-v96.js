@@ -10,7 +10,8 @@ const DESKS=[
  {id:'loss',name:'Analis Loss',role:'Loss sales, item & alasan',icon:'M12 3l9 16H3zM12 10v4M12 17h.01',when:'Setiap hari 07.21 WITA'},
  {id:'complain',name:'Admin Komplain',role:'Komplain pelayanan & produk',icon:'M4 5h16v11H8l-4 4zM8 9h8M8 12h5',when:'Setiap hari 07.21 WITA'},
  {id:'csl',name:'Analis CSL',role:'Kepuasan pelanggan 1–5',icon:'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.6 6.7 19.4l1.2-6L3.4 9.3l6-.7z',when:'Setiap hari 07.21 WITA'},
- {id:'review',name:'Admin Google Review',role:'Review, rating, input harian',icon:'M12 21s-7-4.5-7-11a7 7 0 0114 0c0 6.5-7 11-7 11zM12 7v4M12 13.5h.01',when:'Setiap hari 07.21 WITA'}
+ {id:'review',name:'Admin Google Review',role:'Review, rating, input harian',icon:'M12 21s-7-4.5-7-11a7 7 0 0114 0c0 6.5-7 11-7 11zM12 7v4M12 13.5h.01',when:'Setiap hari 07.21 WITA'},
+ {id:'event',name:'Pengelola Event',role:'Hari besar, HUT instansi, porseni & warna',icon:'M7 3v4M17 3v4M4 9h16M5 5h14v15H5zM12 11.5l1.1 2.3 2.5.3-1.8 1.7.5 2.5-2.3-1.2-2.3 1.2.5-2.5-1.8-1.7 2.5-.3z',when:'Otomatis setiap halaman dibuka (kalender aplikasi)',local:true}
 ];
 const O=window.OFFICE96={data:null,busy:false,epoch:0};
 const rp=v=>v==null||v===''||!Number.isFinite(Number(v))?'—':'Rp '+Math.round(Number(v)).toLocaleString('id-ID');
@@ -87,12 +88,18 @@ function actions(t,done){
 /* ---------- V99: kantor isometrik yang lebih nyata — layar komputer menampilkan pekerjaan, Ruang Manager,
    Musholla, Ruang Istirahat; dua ruangan (Analis & Admin Toko) yang selalu muat di layar ---------- */
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LOOK={sales:['#5b5bd6','#2f2f6b'],stock:['#e07a3f','#5a2f14'],sync:['#2f9e8f','#123b35'],visit:['#d6467e','#4b1528'],loss:['#c0392b','#3b1a14'],complain:['#8e6bd6','#2b1f4b'],csl:['#1f8fbf','#0f2f44'],review:['#d9a400','#3b2c08']};
+const LOOK={event:['#f59e0b','#5a3a0a'],sales:['#5b5bd6','#2f2f6b'],stock:['#e07a3f','#5a2f14'],sync:['#2f9e8f','#123b35'],visit:['#d6467e','#4b1528'],loss:['#c0392b','#3b1a14'],complain:['#8e6bd6','#2b1f4b'],csl:['#1f8fbf','#0f2f44'],review:['#d9a400','#3b2c08']};
 const SKIN=['#f1c7a3','#e0ac85','#c98d63','#f3d2b4'];
 const rpS=v=>{v=Number(v||0);return Math.abs(v)>=1e9?'Rp'+(v/1e9).toLocaleString('id-ID',{maximumFractionDigits:2})+'M':Math.abs(v)>=1e6?'Rp'+(v/1e6).toLocaleString('id-ID',{maximumFractionDigits:0})+'jt':'Rp'+Math.round(v).toLocaleString('id-ID');};
 const f2=v=>v==null?'—':Number(v).toFixed(2).replace('.',',');
 const STORE_LOOK=n=>/MAMU/i.test(n)?['#e07a3f','#5a2f14']:/TIGALAPAN/i.test(n)?['#5b5bd6','#2f2f6b']:['#2f9e8f','#123b35'];
 const shortStore=n=>String(n||'').toUpperCase().replace(/TIGALAPAN\s*KAOS|TIGALAPANKAOS/,'TK').replace(/\s+/g,' ').trim().replace(/\b([A-Z])([A-Z]+)\b/g,(m,a,b)=>m==='TK'||m==='BTP'||m==='MAMU'?m:a+b.toLowerCase());
+function eventReport(){let ev=[];try{ev=window.HOLIDAY104?HOLIDAY104.upcoming(30):[];}catch(e){ev=[];}
+ const hot=ev.filter(e=>e.dd<=7||(e.rel>=3&&e.dd<=14)),late=ev.filter(e=>e.r&&e.r.lead&&e.prep<new Date()),now=new Date().toISOString();
+ const sum=ev.length?ev.slice(0,4).map(e=>e.title+' ('+(e.dd===0?'hari ini':e.dd+' hr')+')').join(' · '):'Tidak ada event dalam 30 hari.';
+ return {id:null,desk:'event',status:hot.length||late.length?'warn':'ok',run_at:now,period:now.slice(0,10),title:'Pengelola Event · '+ev.length+' event 30 hari',summary:(hot.length?hot.length+' event perlu segera disiapkan. ':'')+sum,
+  body:{n30:ev.length,hot:hot.length,late:late.length,events:ev.map(e=>({date:e.date.toISOString().slice(0,10),title:e.title,dd:e.dd,stores:e.tags.includes('*')?'Semua toko':e.st.map(s=>s.name).join(', '),warna:(e.r.w||[]).join(', '),siapkan:e.prep.toISOString().slice(0,10)}))}};}
+function withEvents(D){return {...D,desks:[...(D.desks||[]).filter(r=>r.desk!=='event'),eventReport()]};}
 function shortLine(d,r){if(d.soon)return 'Segera hadir';if(!r)return 'Belum bekerja';const b=r.body||{};
  if(r.status==='error')return 'Gagal, cek laporan';
  if(d.id==='sales'&&b.total)return 'MTD '+pc(b.total.ach_mtd)+' target'+(b.total.mom!=null?' · MoM '+(b.total.mom>=0?'+':'')+pc(b.total.mom):'');
@@ -103,6 +110,7 @@ function shortLine(d,r){if(d.soon)return 'Segera hadir';if(!r)return 'Belum beke
  if(d.id==='complain')return b.open_total!=null?b.open_total+' terbuka · '+(b.mtd_total||0)+' bln ini':'Cek komplain';
  if(d.id==='csl'&&b.avg)return 'Offline '+f2(b.avg.offline)+' · '+(b.responden||0)+' resp.';
  if(d.id==='review'&&b.total)return 'Review '+n0(b.total.actual)+(b.total.target?'/'+n0(b.total.target):'');
+ if(d.id==='event')return (b.n30||0)+' event 30 hari'+(b.hot?' · '+b.hot+' segera':'');
  if(String(d.id).startsWith('store-'))return (b.ach_mtd!=null?'MTD '+pc(b.ach_mtd):'MTD —')+((b.issues||[]).length?' · '+b.issues.length+' isu':' · aman');
  return r.title||'';}
 /* angka besar yang tampil di layar komputer tiap meja */
@@ -116,6 +124,7 @@ function screenInfo(id,r){const b=r?.body||{};
  if(id==='review')return {big:b.total?n0(b.total.actual)+(b.total.target?'/'+n0(b.total.target):''):'—',kind:'review',sub:'REVIEW'};
  if(id==='visit')return {big:String((b.tomorrow||[]).length),kind:'cal',sub:'BESOK'};
  if(id==='sync')return {big:r.status==='ok'?'OK':'!',kind:'sync',sub:'MOKA'};
+ if(id==='event')return {big:String(b.n30||0),kind:'cal',sub:'EVENT'};
  if(String(id).startsWith('store-'))return {big:b.ach_mtd!=null?pc(b.ach_mtd):'—',kind:'line',sub:'MTD'};
  return {big:'',kind:'bars'};}
 function pillOf(state,r){return {work:['#2f9e44','Selesai '+(r?jam(r.run_at):'')],warn:['#d98b00','Perhatian'],error:['#e5484d','Gagal'],idle:['#8b8d98',r?'Selesai '+jam(r.run_at):'Belum bekerja'],away:['#8b8d98','Segera']}[state];}
@@ -222,23 +231,28 @@ function tripPlan(K,o){const {from,to,via=[],T,begin,stay,hide=false,prop='',shi
  const motion=`<animateMotion dur="${T}s" begin="${begin}s" repeatCount="indefinite" path="${d}" keyPoints="0;0.5;0.5;1;1" keyTimes="0;${F(f1)};${F(f2)};${F(f3)};1" calcMode="linear"/>`;
  const vis=hide?`<animate attributeName="opacity" values="1;0;1;0" keyTimes="0;${F(f1)};${F(f2)};${F(f3)}" calcMode="discrete" dur="${T}s" begin="${begin}s" repeatCount="indefinite"/>`:`<animate attributeName="opacity" values="1;0" keyTimes="0;${F(f3)}" calcMode="discrete" dur="${T}s" begin="${begin}s" repeatCount="indefinite"/>`;
  const seat=`<animate attributeName="opacity" values="0;1" keyTimes="0;${F(f3)}" calcMode="discrete" dur="${T}s" begin="${begin}s" repeatCount="indefinite"/>`;
- return {seat,svg:`<g class="of3-trip" opacity="0" aria-hidden="true">${motion}${vis}${K.walker(shirt,hair,prop,skin)}</g>`};}
+ return {seat,svg:`<g class="of3-trip" opacity="0" aria-hidden="true">${motion}${vis}${K.walker(shirt,hair,prop,skin)}</g>`,T,begin,a:f1,b:f2,to};}
+/* V106: balon percakapan — tampil saat orang tiba di tujuan (koordinasi dengan atasan / rekan) */
+function bubble(K,x,y,z,text,c,T,begin,a,b){text=String(text||'').trim();if(!text)return '';const t=text.length>38?text.slice(0,37)+'…':text,w=Math.round(t.length*5.35+18),[px,py]=K.P(x,y,z),F=v=>Math.min(0.999,Math.max(0,v)).toFixed(4);
+ return `<g class="of3-bub" opacity="0" aria-hidden="true"><animate attributeName="opacity" values="0;1;0" keyTimes="0;${F(a)};${F(b)}" calcMode="discrete" dur="${T}s" begin="${begin}s" repeatCount="indefinite"/><g transform="translate(${(px-w/2).toFixed(1)} ${(py-60).toFixed(1)})"><rect width="${w}" height="22" rx="11" fill="#fff" stroke="${c}" stroke-width="1.6"/><path d="M${w/2-5} 21 L${w/2} 29 L${w/2+5} 21" fill="#fff" stroke="${c}" stroke-width="1.6"/><rect x="${w/2-6}" y="19" width="12" height="3" fill="#fff"/><text x="${w/2}" y="14.8" text-anchor="middle" class="of3-bubt">${esc(t)}</text></g></g>`;}
 const PROPS={doc:k=>`<g><rect x="${5*k}" y="${-28*k}" width="${10*k}" height="${13*k}" rx="1.5" fill="#fff" stroke="#c9ccd6"/><line x1="${7*k}" y1="${-24*k}" x2="${13*k}" y2="${-24*k}" stroke="#9aa0ad"/></g>`,
  cup:k=>`<g><rect x="${6*k}" y="${-26*k}" width="${6*k}" height="${7*k}" rx="1.5" fill="#fff" stroke="#c9ccd6"/></g>`,
  tab:k=>`<g><rect x="${5*k}" y="${-29*k}" width="${11*k}" height="${14*k}" rx="2" fill="#1f2937"/><rect x="${6.5*k}" y="${-27.5*k}" width="${8*k}" height="${10*k}" rx="1" fill="#60a5fa"/></g>`};
 const HIDE='<set attributeName="opacity" to="0"/>';
 /* rencana aktivitas jam kerja: tiap orang punya satu kegiatan berulang (koordinasi, toilet, kopi, printer, diskusi),
    jadwalnya digeser supaya selalu ada beberapa orang yang bergerak, tidak semua sekaligus */
-function dayPlan(K,people,spots){const seatA={},walk=[];
+function dayPlan(K,people,spots,talk){const seatA={},walk=[];
  people.forEach((p,i)=>{const kinds=p.kinds||['coord','toilet','coffee','peer','printer'],kind=kinds[i%kinds.length],T=58+((i*23)%47),begin=(i*13)%T;
   let to,prop='',stay=6,hide=false,via=[];const ex=[p.x-1.7,p.y+1.85];
   if(kind==='toilet'&&spots.toilet){to=spots.toilet;hide=true;stay=12;}
   else if(kind==='coffee'&&spots.coffee){to=spots.coffee;prop=PROPS.cup(K.k);stay=8;}
   else if(kind==='printer'&&spots.printer){to=spots.printer;prop=PROPS.doc(K.k);stay=5;}
   else if(kind==='coord'&&p.boss){to=p.boss;prop=PROPS.doc(K.k);stay=9;}
-  else {const q=people[(i+3)%people.length];if(!q||q===p){return;}to=[q.x-1.6,q.y+2.6];prop=PROPS.tab(K.k);stay=8;}
+  else {var q=people[(i+3)%people.length];if(!q||q===p){return;}to=[q.x-1.6,q.y+2.6];prop=PROPS.tab(K.k);stay=8;}
+  if(talk&&kind==='coord'&&p.boss){stay=12;}else if(talk&&kind==='peer')stay=11;
   via=[ex,[ex[0],to[1]]];
-  const t=tripPlan(K,{from:[p.x-0.55,p.y+1.85],via,to,T,begin,stay,hide,prop,shirt:p.shirt,hair:p.hair,skin:p.skin});seatA[p.id]=t.seat;walk.push(t.svg);});
+  const t=tripPlan(K,{from:[p.x-0.55,p.y+1.85],via,to,T,begin,stay,hide,prop,shirt:p.shirt,hair:p.hair,skin:p.skin});seatA[p.id]=t.seat;walk.push(t.svg);
+  if(talk&&!hide){const tk=talk(p,kind,kind==='peer'?q:null);if(tk){const mid=t.a+(t.b-t.a)*0.48;walk.push(bubble(K,to[0],to[1],1.6,tk.say,p.shirt,t.T,t.begin,t.a+0.004,tk.reply?mid:t.b));if(tk.reply&&tk.at)walk.push(bubble(K,tk.at[0],tk.at[1],1.6,tk.reply,tk.c||'#1e3a8a',t.T,t.begin,mid,t.b));}}});
  return {seatA,svg:walk.join('')};}
 function musholla(K,x0,y0,w,h,mo){const {box,poly,P,label}=K;let g='';
  g+=poly([[x0,y0,0.01],[x0+w,y0,0.01],[x0+w,y0+h,0.01],[x0,y0+h,0.01]],'#2f7d5b');
@@ -277,7 +291,7 @@ function spvOfStore(id,name){const st=(globalThis.S?.stores||S?.stores||[]).find
 function personCallout(K,x,y,z,name,role,roleC,dotC,line,w){const [lx,ly]=K.P(x,y,z),rw=Math.round(role.length*5.9+14),nx=23+Math.round(name.length*7.4)+8;w=Math.max(w,nx+rw+10);const room=Math.max(8,Math.floor(w/6.2));
  return `<g class="of3-call of3-person" transform="translate(${(lx-w/2).toFixed(1)} ${(ly-50).toFixed(1)})"><line x1="${w/2}" y1="42" x2="${w/2}" y2="52" class="of3-stem"/><rect width="${w}" height="42" rx="10" class="of3-card"/><circle cx="13" cy="14" r="4.5" fill="${dotC}"/><text x="23" y="18" class="of3-t">${esc(name)}</text><rect x="${nx}" y="6.5" width="${rw}" height="15" rx="7.5" fill="${roleC}"/><text x="${nx+rw/2}" y="17.3" text-anchor="middle" class="of3-role">${esc(role)}</text><text x="10" y="33" class="of3-l">${esc(line.length>room?line.slice(0,room-1)+'…':line)}</text></g>`;}
 /* ===== Ruang Analis ===== */
-const MAIN_SEATS={sales:[5.6,3.9],stock:[9.6,0.2],sync:[13.6,-3.5],visit:[17.6,-7.2],loss:[9.4,8.1],complain:[13.4,4.4],csl:[17.4,0.7],review:[21.4,-3.0]};
+const MAIN_SEATS={event:[17.2,8.6],sales:[5.6,3.9],stock:[9.6,0.2],sync:[13.6,-3.5],visit:[17.6,-7.2],loss:[9.4,8.1],complain:[13.4,4.4],csl:[17.4,0.7],review:[21.4,-3.0]};
 function officeScene(D){
  const latest=Object.fromEntries((D.desks||[]).map(r=>[r.desk,r])),K=isoKit(30),{P,box,plant,walker,route,room,callout,poly,label,wallX,wallY}=K,mo=moments();
  const W=23,H=20,shift=[-2.2,6.6];
@@ -288,7 +302,17 @@ function officeScene(D){
  const people=DESKS.filter(d=>seats[d.id]&&!d.soon).map(d=>{const [x,y]=seats[d.id],[sh,ha]=LOOK[d.id]||['#888','#333'];return {id:d.id,x,y,shirt:sh,hair:ha,skin:SKIN[(d.id.length)%SKIN.length],boss:[3.3,3.1],kinds:d.id==='stock'||d.id==='loss'?['coord','printer','toilet','peer','coffee']:['coffee','coord','peer','toilet','printer']};});
  const mgrP={id:'mgr',shirt:'#2d3a5a',hair:'#1f1a17',skin:SKIN[1]};
  const spots={toilet:[0.9,11.7],coffee:[19.5,10.7],printer:[9.9,1.6]};
- const plan=away?{seatA:{},svg:''}:dayPlan(K,people.filter(p=>!pendDesks.includes(p.id)),spots);
+ const nameOf=id=>(DESKS.find(d=>d.id===id)||{}).name||id,lineOf=id=>{const d=DESKS.find(x=>x.id===id);return d?shortLine(d,latest[id]):'';};
+ const REPLY=['Siap, lanjutkan 👍','Bagus, tindak lanjuti ya','Kirim rinciannya ke saya','Koordinasikan dengan SPV','Oke, saya ACC nanti','Pertahankan!'];
+ const mgrAt=[1.2,2.3];
+ const talk=(p,kind,q)=>{const L=lineOf(p.id);if(kind==='coord')return {say:'Pak, '+(L||'laporan sudah siap'),reply:REPLY[(p.id.length+new Date().getDate())%REPLY.length],at:mgrAt,c:'#1e3a8a'};
+  if(kind==='peer'&&q)return {say:'Bisa bantu cek data '+nameOf(q.id).replace(/^(Analis|Admin)\s+/,'').toLowerCase()+'?',reply:'Siap, saya cek 👍',at:[q.x-0.55,q.y+1.85],c:q.shirt};
+  if(kind==='coffee')return {say:'Ngopi dulu ☕'};if(kind==='printer')return {say:'Cetak laporan 🖨'};return null;};
+ const plan=away?{seatA:{},svg:''}:dayPlan(K,people.filter(p=>!pendDesks.includes(p.id)),spots,talk);
+ /* Manager berkeliling ke meja yang perlu perhatian */
+ let mgrTrip=null;if(!away){const target=people.find(p=>latest[p.id]&&latest[p.id].status==='warn'&&!pendDesks.includes(p.id))||people.find(p=>p.id==='sales');
+  if(target){const to=[target.x-1.6,target.y+2.6];mgrTrip=tripPlan(K,{from:[1.15,2.25],via:[[3.3,2.25],[3.3,to[1]]],to,T:84,begin:31,stay:14,shirt:'#2d3a5a',hair:'#1f1a17',skin:SKIN[1],prop:PROPS.tab(K.k)});
+   const mid=mgrTrip.a+(mgrTrip.b-mgrTrip.a)*0.45;plan.svg+=mgrTrip.svg+bubble(K,to[0],to[1],1.75,'Bagaimana '+nameOf(target.id).toLowerCase()+'?','#1e3a8a',84,31,mgrTrip.a+0.004,mid)+bubble(K,target.x-0.55,target.y+1.85,1.6,'Pak, '+(lineOf(target.id)||'sedang saya cek'),target.shirt,84,31,mid,mgrTrip.b);}}
  mo.n=people.length+1;mo.crowd=[...people,mgrP];
  let g=room(W,H,[11,14.5,18],[4.5,8]);
  /* pintu toilet (dinding kiri) & printer (dinding belakang) */
@@ -301,7 +325,7 @@ function officeScene(D){
  /* Ruang Manager (kaca) */
  const pend=Number(D.pending||0);
  g+=poly([[0,0,0.01],[4.2,0,0.01],[4.2,4.2,0.01],[0,4.2,0.01]],'var(--of3-mgrfloor)');
- g+=workstation(K,{x:1.7,y:0.4,state:pend?'work':'idle',shirt:'#2d3a5a',hair:'#1f1a17',skin:SKIN[1],info:{big:pend?String(pend):'0',kind:'acc',sub:'ACC'},accent:'#f59e0b',seatAnim:away?HIDE:''});
+ g+=workstation(K,{x:1.7,y:0.4,state:pend?'work':'idle',shirt:'#2d3a5a',hair:'#1f1a17',skin:SKIN[1],info:{big:pend?String(pend):'0',kind:'acc',sub:'ACC'},accent:'#f59e0b',seatAnim:away?HIDE:(mgrTrip?mgrTrip.seat:'')});
  g+=plant(0.2,3.6);
  g+=poly([[4.2,0,0],[4.2,4.2,0],[4.2,4.2,2.3],[4.2,0,2.3]],'var(--of3-glass)','class="of3-glassw"')+poly([[0,4.2,0],[2.4,4.2,0],[2.4,4.2,2.3],[0,4.2,2.3]],'var(--of3-glass)','class="of3-glassw"');
  g+=`<g class="of3-mgr" data-desk="mgr" role="button" tabindex="0" aria-label="${esc(TEAM.manager.name+' · '+TEAM.manager.role)}: ${pend} menunggu persetujuan">${personCallout(K,2.1,1.6,2.45,TEAM.manager.name,TEAM.manager.role,'#1e3a8a',pend?'#d98b00':'#2f9e44',pend?pend+' usulan menunggu ACC Bapak':'Tidak ada antrean ACC',236)}</g>`;
@@ -318,7 +342,7 @@ function officeScene(D){
   const m=route([[x-0.55,y+1.85],[x-0.55,y+3.1],[x-2,y+3.1],[x-2,5.3],[5.2,5.3],[5.2,2.6],[3.4,2.6]],CD,0.14,i*4,true);
   g+=`<g class="of3-courier" opacity="0" aria-hidden="true">${m}<animate attributeName="opacity" values="1;0" keyTimes="0;0.7" calcMode="discrete" dur="${CD}s" begin="${i*4}s" repeatCount="indefinite"/>${walker(sh,ha,doc(i*4),SKIN[i%SKIN.length])}</g>`;});
  const cup=`<g><rect x="${6*K.k}" y="${-26*K.k}" width="${6*K.k}" height="${7*K.k}" rx="1.5" fill="#fff" stroke="#c9ccd6"/></g>`;
- if(mo.mode!=='off'&&mo.mode!=='jumat')g+=`<g class="of3-ob" aria-hidden="true">${route([[18.2,15.2],[15.2,15.2],[15.2,5.6],[6.8,5.6]],30,0.1,0)}${walker('#7a8899','#2b2622',cup,SKIN[2])}</g>`;
+ if(mo.mode!=='off'&&mo.mode!=='jumat')g+=`<g class="of3-ob" aria-hidden="true">${route([[18.2,15.6],[17.6,15.6],[17.6,5.6],[6.8,5.6]],30,0.1,0)}${walker('#7a8899','#2b2622',cup,SKIN[2])}</g>`;
  const [x0]=P(0,H,0),[x1]=P(W,0,0),[,yTop]=P(0,0,2.6),[,yBot]=P(W,H,0);
  return `<svg viewBox="${(x0-14).toFixed(0)} ${(yTop-64).toFixed(0)} ${(x1-x0+28).toFixed(0)} ${(yBot-yTop+76).toFixed(0)}" class="of3-svg" role="img" aria-label="Ruang Analis: meja karyawan AI, Ruang Manager, Musholla dan Ruang Istirahat">${g}</svg>`;
 }
@@ -349,7 +373,14 @@ function storeScene(D){
   const team=it.spv?raw.filter(o=>o.area===it.spv):[];const tgt=team.length?team[i%team.length]:null;
   return {id:it.spv?'spv-'+it.spv:it.r.desk,x:it.x,y:it.y,shirt:sh,hair:ha,skin:SKIN[(String(name).length)%SKIN.length],boss:it.spv?(tgt?[tgt.x-1.6,tgt.y+2.6]:null):spvSeat[it.area],kinds:it.spv?['coord','coffee','coord','toilet']:['coord','toilet','coffee','peer','printer','coord']};});
  const spots={toilet:[0.9,H-6.6],coffee:[W-2.4,H-1.9],printer:[W-1.0,1.7]};
- const plan=away?{seatA:{},svg:''}:dayPlan(K,people,spots);
+ const byDesk=Object.fromEntries(rows.map(r=>[r.desk,r])),seatOf=Object.fromEntries(raw.map(it=>[it.spv?'spv-'+it.spv:it.r.desk,[it.x-0.55,it.y+1.85]]));
+ const talkS=(p,kind,q)=>{if(kind==='coord'){if(p.id.startsWith('spv-')){const k=p.id.slice(4),t=TEAM.spv[k],team=raw.filter(o=>o.area===k);const tgt=team.length?team[people.indexOf(p)%team.length]:null;if(!tgt)return null;const r=tgt.r,b=r.body||{};
+    return {say:'Gimana MTD '+shortStore(b.store||r.title)+' hari ini?',reply:b.ach_mtd!=null?'MTD '+pc(b.ach_mtd)+((b.issues||[]).length?', ada '+b.issues.length+' isu':', aman Pak'):'Masih saya rekap',at:seatOf[r.desk],c:STORE_LOOK(b.store||'')[0]};}
+   const r=byDesk[p.id],b=(r&&r.body)||{},k=Object.keys(TEAM.spv).find(x=>'spv-'+x&&spvOfStore(b.store_id,b.store)===x),t=TEAM.spv[k];if(!t)return null;
+   return {say:'Pak '+t.name+', '+((b.issues||[])[0]||('MTD '+pc(b.ach_mtd))),reply:(b.issues||[]).length?'Oke, segera follow up 👍':'Mantap, pertahankan!',at:seatOf['spv-'+k],c:t.color};}
+  if(kind==='peer'&&q&&!q.id.startsWith('spv-')){const qb=(byDesk[q.id]||{}).body||{};return {say:'Stok '+shortStore(qb.store||'')+' ada lebih? Mau TF',reply:'Bisa, saya cek dulu',at:seatOf[q.id],c:q.shirt};}
+  if(kind==='coffee')return {say:'Istirahat sebentar ☕'};return null;};
+ const plan=away?{seatA:{},svg:''}:dayPlan(K,people,spots,talkS);
  let g=room(W,H,[W*0.3,W*0.55],[H*0.32,H*0.57])+wallClock(K,W*0.78,1.95);
  g+=K.wallX(H-7.4,0,1.3,2.05,`<rect width="100" height="60" fill="#a47b55"/><rect x="6" y="4" width="88" height="56" fill="#8a6443"/><circle cx="82" cy="34" r="3" fill="#f5d38a"/><rect x="30" y="10" width="40" height="12" rx="3" fill="#fff"/><text x="50" y="19" text-anchor="middle" class="of3-door">TOILET</text>`);
  const sMax=Math.max(...items.map(i=>i.s))+4.5;
@@ -401,32 +432,67 @@ function sceneEl(D){
  const zb=el('button',{type:'button',class:'btn sm of3-zoom',onclick:()=>{wrap.classList.toggle('zoom');zb.textContent=wrap.classList.contains('zoom')?'Perkecil':'Perbesar';if(wrap.classList.contains('zoom'))requestAnimationFrame(()=>{inner.scrollLeft=(inner.scrollWidth-inner.clientWidth)*0.4;});}},'Perbesar');
  const mood=el('select',{class:'of3-mood','aria-label':'Suasana kantor',title:'Suasana kantor (otomatis mengikuti jam WITA)'},...[['auto','Suasana: otomatis'],['work','Simulasi: jam kerja'],['rest','Simulasi: istirahat'],['pray','Simulasi: shalat'],['jumat','Simulasi: Jumat']].map(([v,l])=>el('option',{value:v,selected:(O.mood||'auto')===v?'':null},l)));
  mood.onchange=()=>{O.mood=mood.value;draw();};
- const draw=()=>{tabs.replaceChildren(tab('main','Ruang Analis','8 analis · Manager · Musholla · Istirahat'),...(storeN?[tab('stores','Ruang Admin Toko',Object.values(TEAM.spv).map(t=>t.name).join(' & ')+' · '+storeN+' admin toko')]:[]),el('span',{class:'of3-modetxt'},MODE_TXT[moments().mode]||''),mood,zb);inner.innerHTML=O.room==='stores'?storeScene(D):officeScene(D);O.lastMode=moments().mode;};
+ const draw=()=>{tabs.replaceChildren(tab('main','Ruang Analis','9 staf · Manager · Musholla · Istirahat'),...(storeN?[tab('stores','Ruang Admin Toko',Object.values(TEAM.spv).map(t=>t.name).join(' & ')+' · '+storeN+' admin toko')]:[]),el('span',{class:'of3-modetxt'},MODE_TXT[moments().mode]||''),mood,zb);inner.innerHTML=O.room==='stores'?storeScene(D):officeScene(D);O.lastMode=moments().mode;};
  clearInterval(O.modeTimer);O.modeTimer=setInterval(()=>{if(!wrap.isConnected){clearInterval(O.modeTimer);return;}if(moments().mode!==O.lastMode)draw();},60000);
  draw();
  const latest=Object.fromEntries((D.desks||[]).map(r=>[r.desk,r]));
  inner.addEventListener('click',e=>{if(e.target.closest('[data-rank]')){openRank(D);return;}const sp=e.target.closest('[data-spv]');if(sp){openSpv(sp.dataset.spv,D);return;}const st=e.target.closest('[data-desk]');if(!st)return;const id=st.dataset.desk;
   if(id==='mgr'){document.querySelector('.of-queue')?.scrollIntoView({behavior:'smooth',block:'start'});return;}
+  if(id==='event'){window.HOLIDAY104?HOLIDAY104.openAlarm():toast('Kalender hari besar belum termuat.');return;}
   const r=latest[id];if(r)openReport(r.id,r);else if(id==='ai')toast('Analisa AI muncul setelah secret GEMINI_API_KEY diisi dan workflow berjalan.');else if(!DESKS.find(d=>d.id===id)?.soon)toast('Meja ini belum pernah bekerja. Jalankan workflow Kantor Virtual.');});
  inner.addEventListener('keydown',e=>{const t=e.target.closest('[data-desk],[data-spv],[data-rank]');if((e.key==='Enter'||e.key===' ')&&t){e.preventDefault();t.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
  wrap.append(tabs,inner,el('p',{class:'of3-legend'},el('span',{},el('i',{style:'background:#4f46e5'}),'Ada saran AI (Gemini)'),el('span',{},el('i',{style:'background:#2f9e44'}),'Selesai hari ini'),el('span',{},el('i',{style:'background:#d98b00'}),'Perlu perhatian'),el('span',{},el('i',{style:'background:#e5484d'}),'Gagal'),el('span',{},el('i',{style:'background:#8b8d98'}),'Belum bekerja'),el('span',{class:'of3-hint'},'Klik meja atau papan AI untuk membuka laporan')));
  return wrap;
 }
 
+/* ---------- V106: Asisten AI Kantor (chat) ----------
+   Pertanyaan dikirim ke Supabase Edge Function "office-chat" yang memegang GEMINI_API_KEY (tidak pernah ada di browser/repo).
+   Function hanya membaca laporan karyawan AI (angka agregat, tanpa nama/HP pelanggan) + event yang dikirim halaman ini.
+   Bila function belum dipasang, jawaban dibuat dari laporan yang sama tanpa AI (rangkuman otomatis). */
+const CHAT_Q=[['Rangkum hasil kerja hari ini','Rangkum hasil kerja semua karyawan AI hari ini: apa yang selesai, temuan utama, dan yang perlu saya putuskan.'],
+ ['Toko yang perlu perhatian','Toko mana saja yang perlu perhatian hari ini dan apa tindakan prioritasnya?'],
+ ['Keputusan saya hari ini','Apa saja yang perlu saya putuskan atau ACC hari ini, urutkan dari yang paling penting.'],
+ ['Event 30 hari & warna','Event apa saja 30 hari ke depan dan warna/stok apa yang perlu disiapkan per toko?']];
+function chatContext(D){const ev=(eventReport().body.events||[]).slice(0,20);return {today:opsToday(),events:ev};}
+function localAnswer(D,q){const desks=(D.desks||[]).filter(r=>r.desk!=='event'),stores=desks.filter(r=>String(r.desk).startsWith('store-')),main=desks.filter(r=>!String(r.desk).startsWith('store-')&&r.desk!=='ai'),pend=(D.tasks||[]).filter(t=>t.status==='pending'),ev=eventReport().body.events||[];
+ const L=[];const wq=String(q).toLowerCase();
+ const summary=/rangkum|ringkas|hasil kerja/.test(wq);
+ if(!summary&&/event|warna|hari besar|porseni/.test(wq)){L.push('Event 30 hari ke depan ('+ev.length+'):');for(const e of ev.slice(0,12))L.push('• '+e.date+' · '+e.title+' — '+e.stores+' · warna: '+e.warna+' · siapkan stok mulai '+e.siapkan);return L.join('\n');}
+ if(!summary&&/toko|perhatian/.test(wq)){const w=stores.filter(r=>r.status==='warn'||r.status==='error').sort((a,b)=>(b.body?.issues||[]).length-(a.body?.issues||[]).length);L.push(w.length+' dari '+stores.length+' toko perlu perhatian:');for(const r of w.slice(0,12))L.push('• '+(r.body?.store||r.title)+' — MTD '+pc(r.body?.ach_mtd)+'; '+((r.body?.issues||[]).join('; ')||r.summary||''));return L.join('\n');}
+ if(!summary&&/putus|acc|setuju/.test(wq)){L.push(pend.length?pend.length+' usulan menunggu ACC:':'Tidak ada usulan yang menunggu ACC.');for(const t of pend.slice(0,10))L.push('• '+t.title+(t.value?' · '+rp(t.value):'')+' ('+(DESKS.find(d=>d.id===t.desk)?.name||t.desk)+')');const hot=ev.filter(e=>e.dd<=7);if(hot.length)L.push('','Event ≤7 hari: '+hot.map(e=>e.title).join(', '));return L.join('\n');}
+ L.push('Rangkuman hasil kerja ('+opsToday()+'):');for(const r of main)L.push('• '+(DESKS.find(d=>d.id===r.desk)?.name||r.desk)+': '+(r.summary||r.title));
+ const w=stores.filter(r=>r.status==='warn').length;L.push('• Admin toko: '+w+' dari '+stores.length+' toko perlu perhatian.');if(pend.length)L.push('• '+pend.length+' usulan menunggu ACC Bapak.');if(ev.length)L.push('• '+ev.length+' event dalam 30 hari ('+ev.filter(e=>e.dd<=7).length+' dalam 7 hari).');
+ const ai=desks.find(r=>r.desk==='ai');if(ai)L.push('','Analisa AI pagi: '+((ai.body?.briefing||[]).join(' ')||ai.summary));return L.join('\n');}
+async function askAI(D,msgs){const url=String(S.url||'').replace(/\/+$/,'')+'/functions/v1/office-chat';let token='';try{token=masterToken();}catch(e){throw Object.assign(Error(e.message),{auth:true});}
+ const r=await fetch(url,{method:'POST',headers:{apikey:S.key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({messages:msgs.slice(-10),context:chatContext(D)}),signal:AbortSignal.timeout(60000)});
+ const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw Object.assign(Error(j.error||('HTTP '+r.status)),{missing:r.status===404||/not found|NOT_FOUND|Requested function/i.test(String(j.error||j.msg||j.message||''))});return j;}
+function chatCard(D){const c=el('section',{class:'card of-chat'}),log=el('div',{class:'of-chat-log',role:'log','aria-live':'polite'}),msgs=O.chat||(O.chat=[]);
+ const head=el('div',{class:'of-chat-h'},el('div',{},el('h2',{},'💬 Asisten AI Kantor'),el('p',{class:'sub'},'Tanya atau minta rangkuman hasil kerja karyawan AI. Memakai Gemini lewat server (kunci tidak ada di aplikasi); data yang dikirim hanya laporan agregat.')),el('button',{class:'btn sm',type:'button',onclick:()=>{O.chat=[];c.replaceWith(chatCard(D));}},'Percakapan baru'));
+ const isM=typeof MASTER!=='undefined'&&MASTER.verified;
+ if(!isM){c.append(head,el('p',{class:'note'},'Asisten AI hanya untuk Manager (masuk sebagai Master).'));return c;}
+ const paintLog=()=>{log.replaceChildren(...(msgs.length?msgs.map(m=>el('div',{class:'of-msg '+(m.role==='user'?'me':'ai')+(m.local?' local':'')},el('div',{class:'of-bubble'},...String(m.content).split('\n').map((t,i)=>i?[el('br'),t]:[t]).flat()),m.note?el('small',{class:'sub'},m.note):'')):[el('p',{class:'sub'},'Pilih pertanyaan cepat di bawah atau ketik sendiri.')]));log.scrollTop=log.scrollHeight;};
+ const input=el('textarea',{rows:2,maxlength:1500,placeholder:'mis. Rangkum temuan Analis Loss minggu ini dan sarankan 3 tindakan'}),send=el('button',{class:'btn pri',type:'button'},'Kirim');
+ const ask=async q=>{q=String(q||'').trim();if(!q||O.chatBusy)return;O.chatBusy=true;send.disabled=true;msgs.push({role:'user',content:q});const wait={role:'model',content:'Sedang menyusun jawaban…',local:true};msgs.push(wait);paintLog();
+  try{const j=await askAI(D,msgs.filter(m=>m!==wait&&!m.local).map(m=>({role:m.role,content:m.content})));msgs.splice(msgs.indexOf(wait),1,{role:'model',content:j.text,note:'Gemini · '+(j.model||'')});}
+  catch(e){msgs.splice(msgs.indexOf(wait),1,{role:'model',content:localAnswer(D,q),local:true,note:e.auth?'Masuk dengan PIN Master untuk memakai AI. Ini rangkuman otomatis dari laporan.':e.missing?'Rangkuman otomatis (tanpa AI) — fungsi office-chat belum dipasang. Lihat panduan V106 untuk mengaktifkan AI.':'AI sedang tidak tersedia ('+e.message+'). Ini rangkuman otomatis dari laporan.'});}
+  finally{O.chatBusy=false;send.disabled=false;paintLog();}};
+ send.onclick=()=>{const v=input.value;input.value='';ask(v);};input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send.click();}};
+ c.append(head,log,el('div',{class:'of-chat-q'},...CHAT_Q.map(([t,q])=>el('button',{class:'btn sm',type:'button',onclick:()=>ask(q)},t))),el('div',{class:'of-chat-in'},input,send));paintLog();return c;}
 /* ---------- halaman ---------- */
 function paint(p){
- const D=O.data||{desks:[],tasks:[],history:[]},latest=Object.fromEntries((D.desks||[]).map(r=>[r.desk,r]));
+ const D=withEvents(O.data||{desks:[],tasks:[],history:[]}),latest=Object.fromEntries((D.desks||[]).map(r=>[r.desk,r]));
  const alerts=(D.desks||[]).filter(r=>r.status==='warn'||r.status==='error').length,storeRows=(D.desks||[]).filter(r=>String(r.desk).startsWith('store-'));
  const metric=(k,v,cls)=>el('div',{class:'of-metric'},el('span',{},k),el('b',{class:cls||null},v));
  p.append(el('div',{class:'of-metrics'},metric('Pekerjaan selesai hari ini',n0(D.today_done||0)),metric('Menunggu persetujuan',n0(D.pending||0),D.pending?'of-tw':''),metric('Meja perlu perhatian',n0(alerts),alerts?'of-tb':'')));
  p.append(sceneEl(D));
+ p.append(chatCard(D));
  const grid=el('div',{class:'of-grid'});
  for(const d of DESKS){
   const r=latest[d.id];
   const head=el('div',{class:'of-head'},icon(d.icon),el('div',{class:'of-name'},el('b',{},d.name),el('span',{},d.role)),d.soon?el('span',{class:'of-pill of-idle'},'Segera'):pill(r?.status,r?.run_at));
   const c=el('div',{class:'of-desk'+(d.soon?' of-soon':'')+(r&&!isToday(r.run_at)&&!d.soon?' of-stale':'')},head);
   if(d.soon)c.append(el('p',{},'Meja ini disiapkan setelah tiga meja utama berjalan stabil.'));
-  else if(r){c.append(el('p',{class:'of-sum'},r.summary||r.title),el('div',{class:'of-foot'},el('span',{},(isToday(r.run_at)?'':'Terakhir '+wita(r.run_at)+' · ')+d.when),el('button',{class:'btn sm',onclick:()=>openReport(r.id,r)},'Lihat laporan')));}
+  else if(r){c.append(el('p',{class:'of-sum'},r.summary||r.title),el('div',{class:'of-foot'},el('span',{},(isToday(r.run_at)?'':'Terakhir '+wita(r.run_at)+' · ')+d.when),el('button',{class:'btn sm',onclick:()=>d.id==='event'?(window.HOLIDAY104&&HOLIDAY104.openAlarm()):openReport(r.id,r)},d.id==='event'?'Lihat event':'Lihat laporan')));}
   else c.append(el('p',{class:'of-sum'},'Belum pernah bekerja. Jalankan workflow "Kantor Virtual" di GitHub Actions atau tunggu jadwal.'),el('div',{class:'of-foot'},el('span',{},d.when)));
   grid.append(c);
  }
@@ -450,7 +516,9 @@ async function load(force){
  paint(p);
 }
 O.show=()=>load(false);O.hide=()=>{clearInterval(O.modeTimer);O.modeTimer=null;O.epoch++;};
-const css=`.of-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
+const css=`.of-chat{margin:14px 0;padding:16px}.of-chat-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.of-chat-h h2{margin:0;font-size:17px}.of-chat-h p{margin:4px 0 0;font-size:12px}.of-chat-log{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:12px 0;padding:10px;border:1px solid var(--ring);border-radius:12px;background:var(--surface-2)}.of-msg{display:flex;flex-direction:column;max-width:86%}.of-msg.me{align-self:flex-end;align-items:flex-end}.of-msg .of-bubble{padding:8px 12px;border-radius:14px;font-size:13px;line-height:1.45;background:var(--surface);border:1px solid var(--ring)}.of-msg.me .of-bubble{background:#4f46e5;color:#fff;border-color:#4f46e5}.of-msg.local .of-bubble{border-style:dashed}.of-msg small{font-size:10.5px;margin-top:2px}.of-chat-q{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.of-chat-in{display:flex;gap:8px;align-items:flex-end}.of-chat-in textarea{flex:1;resize:vertical;min-height:44px}
+.of3-bubt{font:600 10.5px system-ui,sans-serif;fill:#1f2937}.of3-bub rect{filter:drop-shadow(0 1px 2px rgba(0,0,0,.18))}
+.of-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
 .of-metric{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}.of-metric span{font-size:12px;color:var(--ink-2)}.of-metric b{font-size:22px}.of-metric b.of-tw{color:var(--warn,#b7791f)}.of-metric b.of-tb{color:var(--bad,#c0392b)}
 .of-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin:0 0 16px}
 .of-desk{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}

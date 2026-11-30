@@ -90,6 +90,7 @@ async function osmLive(ll,r,onPart,skipEdu){const k=ll.map(v=>v.toFixed(4)).join
 async function osm(ll,r,key,onPart){const sh=await shared(),hit=sharedFor(sh,key,ll,r);P.sharedHit=!!hit;if(hit){const items=hit.items.filter(x=>km(ll,x.ll)*1000<=r*1.02);onPart&&onPart(items,1,1,[],hit.date);return items;}
  return osmLive(ll,r,onPart||(()=>{}));}
 P.refreshLive=()=>{P.forceLive=true;run();};
+P.sharedData=()=>shared();
 
 /* ---------- gambar & panel ---------- */
 const icon=(c,big,exact=true)=>L.divIcon({className:'poi-pin',iconSize:[24,24],iconAnchor:[12,12],html:`<div class="poi-i${big?' big':''}${exact?'':' approx'}" style="--c:${CATS[c].c}">${CATS[c].ic}</div>`});
