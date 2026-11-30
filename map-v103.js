@@ -122,7 +122,7 @@ async function show(){
  const side=el('div',{class:'mp-list'}),mapEl=el('div',{class:'mp-map',id:'mp-map',role:'region','aria-label':'Peta toko'});
  p.replaceChildren(
   el('div',{class:'phead'},el('div',{},el('h1',{},'Peta Toko'),el('p',{},'Lokasi semua cabang MAMU & TIGALAPANKAOS · klik penanda atau daftar untuk alamat, SPV, dan rute.')),el('span',{class:'spacer'}),
-   el('button',{class:'btn sm',onclick:()=>editCoords(list)},'Atur titik & jalur'),el('button',{class:'btn sm mp-editbtn',onclick:toggleEdit},M.edit.on?'Selesai geser':'✋ Geser penanda'),el('button',{class:'btn sm',onclick:()=>tool('dist')},'📏 Jarak antar toko'),el('button',{class:'btn sm',onclick:()=>tool('air')},'✈ Bandara → toko'),el('button',{class:'btn sm',onclick:()=>matrix(list)},'Tabel jarak'),el('button',{class:'btn sm',onclick:()=>window.MAPPOI104?.open()},'🏪 Sekitar toko')),
+   el('button',{class:'btn sm',onclick:()=>editCoords(list)},'Atur titik & jalur'),el('button',{class:'btn sm mp-editbtn',onclick:toggleEdit},M.edit.on?'Selesai geser':'✋ Geser penanda'),el('button',{class:'btn sm',onclick:()=>tool('dist')},'📏 Jarak antar toko'),el('button',{class:'btn sm',onclick:()=>tool('air')},'✈ Bandara → toko'),el('button',{class:'btn sm',onclick:()=>matrix(list)},'Tabel jarak'),el('button',{class:'btn sm',onclick:()=>window.MAPPOI104?.open()},'🏪 Sekitar toko'),el('button',{class:'btn sm',onclick:()=>document.getElementById('hd-v104')?.scrollIntoView({behavior:'smooth'})},'📅 Hari besar')),
   el('div',{class:'mp-stats'},...[['Toko',list.length],['Kota/kabupaten',cities.size],['MAMU',list.filter(s=>s.brand==='MAMU').length],['TIGALAPANKAOS',list.filter(s=>s.brand==='TIGALAPAN').length],...(list.some(s=>s.brand==='OTHER')||M.missing.length?[['Brand lain',list.filter(s=>s.brand==='OTHER').length+M.missing.filter(s=>s.brand==='OTHER').length]]:[]),['Terjauh dari Makassar',far.dist?Math.round(far.dist).toLocaleString('id-ID')+' km · '+far.city:'—']].map(([k,v])=>el('div',{class:'mp-stat'},el('span',{},k),el('b',{},String(v))))),
   el('div',{class:'mp-bar'},q,sel('mp-brand',[['','Semua brand'],['MAMU','MAMU'],['TIGALAPAN','TIGALAPANKAOS'],['OTHER','Brand lain (mis. Bajuta)']],M.f.brand,v=>{M.f.brand=v;refresh();}),sel('mp-spv',[['','Semua SPV'],['ILHAM','SPV Ilham (Area 1)'],['ZULTAN','SPV Zultan (Area 2)']],M.f.spv,v=>{M.f.spv=v;refresh();}),
    el('button',{class:'btn sm',onclick:()=>{M.f={brand:'',spv:'',q:'',modes:{darat:true,laut:true,udara:true}};show();}},'Tampilkan semua')),
@@ -143,6 +143,7 @@ async function show(){
  const zc=()=>mapEl.classList.toggle('mp-z',M.map.getZoom()>=10);M.map.on('zoomend',zc);
  refresh();zc();setTimeout(()=>M.map&&M.map.invalidateSize(),120);
  try{window.MAPPOI104&&MAPPOI104.attach(M,list);}catch(e){console.warn('poi',e);}
+ try{window.HOLIDAY104&&HOLIDAY104.mount(p,list);}catch(e){console.warn('hari besar',e);}
  if(!M.themeObs){M.themeObs=new MutationObserver(()=>{if(M.tiles&&M.tiles.setTheme)M.tiles.setTheme();});M.themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});}
 }
 
