@@ -16,3 +16,45 @@ function catalog(docs,filter={},mode='member'){
 }
 root.PRICE_CATALOG={catalog};if(typeof module!=='undefined'&&module.exports)module.exports={catalog};
 })(typeof window==='undefined'?globalThis:window);
+(function(root){'use strict';
+/* V104: semua harga Item Library per produk & ukuran: harga utama + seluruh harga promo/program.
+   Ukuran dengan harga identik digabung; cabang dengan harga identik digabung. */
+const SIZE_ORDER=['XXS','XS','S','M','L','XL','XXL','2XL','3XL','4XL','5XL','6XL','7XL'];
+const MAINMAP=[['dasar',/^BASIC$/],['member',/^(MK-?01|HARGA MEMBER)$/],['ecer',/^RETAIL SATUAN (KAOS POLOS|MAMU)$/],['g6',/^(RETAIL|MAMU) >6 PCS$/],['g12',/^(RETAIL|MAMU) >12 PCS$/],['g36',/^(RETAIL|MAMU) >36 PCS$/]];
+function colKey(c){const n=String(c).replace(/\s*-\s*Price$/i,'').replace(/\s+/g,' ').trim().toUpperCase();for(const [k,re] of MAINMAP)if(re.test(n))return {main:k,name:n};return {main:null,name:n};}
+function allPrices(docs,filter={}){
+ const E=root.PRICE_ENGINE,q=E.norm(filter.query||''),fam=new Map(),cities=new Set();
+ for(const d of docs){if(filter.cities?.length&&!filter.cities.includes(d.city))continue;cities.add(d.city);
+  const cols=d.data.columns.map(colKey);
+  for(const g of d.data.groups){if(filter.categories?.length&&!filter.categories.includes(g.category)||filter.brands?.length&&!filter.brands.includes(g.brand))continue;
+   const label=E.norm(g.item),parts=label.split(/\s*·\s*/),size=(parts.length>1?parts[parts.length-1]:(label.match(/(?:^|\s)((?:XXS|XS|S|M|L|[2-9]?XL|XXL)(?:\/\S+)?|\d{2})$/)||[])[1])||'STANDAR',variant=(parts.length>1?parts.slice(0,-1).join(' · '):label.replace(size,'').trim())||'';
+   if(q&&!E.norm([d.city,d.outlet,g.category,g.brand,label].join(' ')).includes(q))continue;
+   const main={},promo={};(g.prices||[]).forEach((v,i)=>{if(v==null||!cols[i])return;const c=cols[i];if(c.main){if(main[c.main]==null)main[c.main]=v;}else if(v>0)promo[c.name]=v;});
+   if(!Object.keys(main).length&&!Object.keys(promo).length)continue;
+   const fk=JSON.stringify([d.city,g.category,g.brand,variant]);if(!fam.has(fk))fam.set(fk,{city:d.city,outlets:new Set(),category:g.category,brand:g.brand,variant,sizes:new Map()});
+   const f=fam.get(fk);f.outlets.add(d.outlet);
+   const vk=JSON.stringify(Object.entries(main).sort());if(!f.sizes.has(vk))f.sizes.set(vk,{main,promo:new Map(),sizes:new Set()});const e=f.sizes.get(vk);e.sizes.add(size);
+   for(const [n,v] of Object.entries(promo)){if(!e.promo.has(n))e.promo.set(n,new Map());const pm=e.promo.get(n);if(!pm.has(v))pm.set(v,new Set());pm.get(v).add(d.city+'|'+size);}}}
+ /* gabung ukuran (harga utama sama) lalu gabung cabang (produk, ukuran & harga utama sama) */
+ const merged=new Map();
+ for(const f of fam.values())for(const [vk,v] of f.sizes){const sizes=[...v.sizes].sort((a,b)=>(SIZE_ORDER.indexOf(a)+1||99)-(SIZE_ORDER.indexOf(b)+1||99)||a.localeCompare(b,'id',{numeric:true}));
+  const key=JSON.stringify([f.category,f.brand,f.variant,sizes,vk]);
+  if(!merged.has(key))merged.set(key,{category:f.category,brand:f.brand,variant:f.variant,sizes,main:v.main,promoRaw:new Map(),cities:[],outlets:new Set()});
+  const m=merged.get(key);if(!m.cities.includes(f.city))m.cities.push(f.city);for(const o of f.outlets)m.outlets.add(o);
+  for(const [n,pm] of v.promo){if(!m.promoRaw.has(n))m.promoRaw.set(n,new Map());const t=m.promoRaw.get(n);for(const [price,set] of pm){if(!t.has(price))t.set(price,new Set());for(const x of set)t.get(price).add(x);}}}
+ /* promo: satu harga untuk seluruh baris → tampil polos; beberapa harga → disebut cabang/ukurannya */
+ for(const m of merged.values()){const allC=new Set(m.cities),allS=new Set(m.sizes),out=[];
+  for(const [n,t] of [...m.promoRaw].sort((a,b)=>a[0].localeCompare(b[0]))){const entries=[...t].sort((a,b)=>a[0]-b[0]);
+   for(const [price,set] of entries){const cs=new Set([...set].map(x=>x.split('|')[0])),ss=new Set([...set].map(x=>x.split('|')[1]));
+    const where=[cs.size<allC.size?[...cs].sort().join(', '):'',ss.size<allS.size?[...ss].join('/'):''].filter(Boolean).join(' · ');
+    out.push({name:n,price,where,partial:!!where});}}
+  m.promo=out;delete m.promoRaw;}
+ const rows=[...merged.values()],nC=cities.size,vari=new Map();
+ for(const r of rows){r.cities.sort();r.allCities=nC>1&&r.cities.length===nC;r.cityCount=nC;r.outlets=[...r.outlets];const k=JSON.stringify([r.category,r.brand,r.variant,r.sizes]);vari.set(k,(vari.get(k)||0)+1);r._k=k;}
+ for(const r of rows){r.priceVariants=vari.get(r._k);delete r._k;}
+ let out=filter.onlyDiff?rows.filter(r=>r.priceVariants>1):rows;
+ if(filter.onlyPromo)out=out.filter(r=>r.promo.length);
+ return out.sort((a,b)=>a.category.localeCompare(b.category,'id',{numeric:true})||a.brand.localeCompare(b.brand)||a.variant.localeCompare(b.variant)||(SIZE_ORDER.indexOf(a.sizes[0])+1||99)-(SIZE_ORDER.indexOf(b.sizes[0])+1||99)||b.cities.length-a.cities.length);
+}
+root.PRICE_CATALOG.allPrices=allPrices;root.PRICE_CATALOG.colKey=colKey;if(typeof module!=='undefined'&&module.exports)module.exports.allPrices=allPrices;
+})(typeof window==='undefined'?globalThis:window);

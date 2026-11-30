@@ -680,6 +680,11 @@ nav{padding:12px 10px;gap:3px}nav button{min-height:40px;border-radius:10px;tran
 <style>.item-pager{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:flex-end;margin:10px 0}.item-pager>span:first-child{margin-right:auto}.item-pager .btn{flex-shrink:0}</style>
 <style>
 .price-filters-v24{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.price-program-grid-v24{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:14px 0}.price-program-grid-v24 strong{display:block}.price-tw-v24{max-width:100%;overflow:auto}.price-table-v24{width:100%;min-width:850px}.price-table-v24 th,.price-table-v24 td{white-space:normal;min-width:135px;vertical-align:top}.price-table-v24 th:nth-child(2),.price-table-v24 td:nth-child(2){min-width:200px}.price-table-v24 th:first-child,.price-table-v24 td:first-child{min-width:100px}.price-table-v24 th,.price-table-v24 td{padding:10px 12px;font-size:12px}.price-money-v24{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.price-filters-v24 .msd,.price-filters-v24 .msd-btn{width:100%}.price-filters-v24 input[type=search]{width:100%;min-height:38px;padding:8px 12px;border:1px solid var(--ring);border-radius:10px;background:var(--surface);color:var(--ink)}.price-profile-v24{padding:16px 0;border-bottom:1px solid var(--ring)}.price-table-v24 tfoot{position:static}.price-table-v24 tfoot td{font-size:12px;color:var(--ink-2)}
+#p-pricelist .pl-all th,#p-pricelist .pl-all td{padding:4px 6px;font-size:12px;line-height:1.3}#p-pricelist .pl-all th{font-size:11px}.pl-compact>.grid.g4,.pl-compact>p.sub{display:none}.pl-all tbody tr{height:48px}.pl-all td>b,.pl-all td>small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.pl-all td .price-diff-v103{margin-top:2px;font-size:10px;padding:0 6px}
+.pl-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap}.pl-head h2{margin:0;font-size:16px}.pl-head p{margin:2px 0 0;font-size:12px;max-width:760px}.pl-toggles{display:flex;gap:14px;flex-wrap:wrap}
+.pl-wrap{overflow:hidden}.pl-all{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}.pl-all th{position:sticky;top:0;background:var(--surface-2);text-align:left;padding:6px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl-all td{padding:5px 6px;border-top:1px solid var(--ring);vertical-align:top;overflow:hidden;overflow-wrap:anywhere}.pl-all td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.pl-all tbody tr:hover{background:var(--surface-2)}
+.pl-promos{display:flex;flex-wrap:wrap;gap:3px;max-height:38px;overflow:hidden}.pl-chip{font-size:10.5px;padding:1px 6px;border-radius:999px;background:rgba(49,130,206,.12);white-space:nowrap;cursor:help}.pl-chip b{font-weight:600}.pl-chip.part{background:rgba(214,158,46,.16)}
+@media(max-width:820px){.pl-all{font-size:11px}.pl-all col:nth-child(3){width:7%!important}}
 .price-diff-v103{display:inline-block;margin-top:4px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(214,158,46,.18);color:#975a16}[data-theme="dark"] .price-diff-v103{color:#f6e05e}.price-only-v103{display:inline-flex;gap:8px;align-items:center;margin:4px 0 8px;font-size:13px;cursor:pointer}.price-city-v103 b{font-size:13px}
 </style><style>.price-catalog-title-v26{display:flex;justify-content:space-between;gap:20px;align-items:center;border-left:5px solid #ffb547;padding:10px 16px;margin:18px 0}.price-catalog-title-v26 h2{font-size:26px;margin:0 0 4px}.price-catalog-v26 th{background:#ffb547!important;color:#171b22!important;border:1px solid var(--ring)}.price-catalog-v26 td{background:color-mix(in srgb,var(--surface) 90%,#94a3b8 10%);border:1px solid var(--ring)}.price-catalog-v26 td:nth-child(2){background:color-mix(in srgb,var(--surface) 75%,#ffb547 25%)}.price-catalog-v26 .price-table-v24{min-width:1000px}</style>
 <style>.member-filters-v27{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:14px 0}.member-filters-v27 .msd,.member-filters-v27 .msd-btn,.member-filters-v27 input,.member-filters-v27 select{width:100%;min-width:0}.member-coverage-v27{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:12px 0}.member-tw-v27{max-width:100%;overflow:auto}.member-tw-v27 table{min-width:720px;width:100%}.member-tw-v27 th,.member-tw-v27 td{padding:11px 12px;white-space:normal;min-width:110px}.member-tw-v27 th:first-child,.member-tw-v27 td:first-child{min-width:210px;overflow-wrap:anywhere}.member-tw-v27 tfoot{font-weight:700;position:static;background:var(--surface)}.member-bars-v27{display:grid;gap:13px;padding:15px 0}.member-track-v27{height:10px;border-radius:20px;background:var(--ring);overflow:hidden;margin-top:5px}.member-track-v27>div{height:100%;border-radius:20px;background:#6174ee}</style>
@@ -1251,8 +1256,8 @@ const PAGES = [
   {g:'Ringkasan'},
   {id:'dash',  t:'Dashboard',       ic:'dash'},
   {id:'office', t:'Kantor Virtual', ic:'pica'},
-  {id:'pdca',  t:'Plan Do Check Action', ic:'pdca'},
-  {id:'peta',  t:'Peta Toko',       ic:'map'},  // V103: menggantikan PICA / MOM di menu (data PICA tetap tersimpan)
+  {id:'peta',  t:'Peta Toko',       ic:'map'},  // V104: menggantikan menu PDCA (halaman & data PDCA tetap tersimpan)
+  {id:'pica',  t:'PICA / MOM',     ic:'pica'},
   {g:'Analisis'},
   {id:'h2h',   t:'SSSG',       ic:'h2h'},
   {id:'program', t:'Program Sales',  ic:'program'},
@@ -2193,8 +2198,13 @@ function mappingConflictsV23(){return (S.map||[]).filter(m=>m.keterangan&&m.segm
 function salesIntegrityDetailV23(){const {box}=opsModal('Pemeriksaan konsistensi data'),issues=salesIntegrityV23(),maps=mappingConflictsV23();box.append(el('p',{class:'note'},'Mencakup seluruh toko, bulan, dan tahun yang berhasil dimuat. Tidak mengubah angka sumber. Selisih Komersial dapat berarti segmen Komersial lain atau pemetaan tidak selaras; cek sumber sebelum mengubahnya.'),mkTable([H('SALES TYPE'),H('KETERANGAN'),H('SEGMEN')],maps.map(m=>[m.sales_type,m.keterangan,m.segmen])),mkTable([H('TOKO'),H('TAHUN'),H('BULAN'),H('PEMERIKSAAN'),H('SELISIH',{r:1})],issues.map(({r,kind,delta})=>[r.store_name||String(r.store_id),String(r.year),MONTHS[r.month-1]||String(r.month),kind,delta==null?'Tidak valid':compact(delta)])));}
 function renderConsistencyNoticeV23(){document.querySelectorAll('.consistency-notice-v23').forEach(e=>e.remove());if(S.demo)return;const host=$('#filters');if(!host)return;const issues=S.ready?salesIntegrityV23():[],conflicts=mappingConflictsV23(),warnings=S.readWarnings||[];if(!issues.length&&!conflicts.length&&!S.lastError&&!warnings.length)return;const box=el('div',{class:'note warn consistency-notice-v23',role:'status',style:'flex:1 1 100%;margin:0'},el('b',{},S.lastError?'Pemuatan data belum berhasil':'Konsistensi sumber perlu diperiksa'),el('div',{},S.lastError?'Data terbaru belum berhasil dimuat. '+S.lastError:issues.length+' perbedaan rincian · '+conflicts.length+' pemetaan tidak selaras'+(warnings.length?' · '+warnings.length+' sumber tambahan gagal dimuat':'')),el('button',{class:'btn sm',onclick:salesIntegrityDetailV23},'Lihat pemeriksaan'));if(warnings.length)box.append(el('details',{},el('summary',{},'Sumber tambahan belum terbaca'),...warnings.map(message=>el('p',{},message))));host.append(box);}
 function renderMappingNotice(){document.querySelectorAll('.sales-mapping-notice').forEach(e=>e.remove());if(!S.ready||S.demo||!S.unmapped?.length||S.page==='set')return;const page=$('#filters');if(!page)return;const count=S.unmapped.length,total=S.unmapped.reduce((n,r)=>n+N(r.total_amount),0),box=el('div',{class:'note warn sales-mapping-notice',role:'status',style:'display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:1 1 100%;margin:0'},el('div',{style:'flex:1;min-width:180px'},el('b',{},count+' Sales Type perlu dipetakan'),el('div',{},'Nilai '+String(compact(total))+' dari seluruh data upload belum masuk perhitungan sales. Pilih klasifikasinya di Pengaturan.')),el('button',{class:'btn sm',onclick:()=>{go('set');requestAnimationFrame(()=>$('#sales-type-pending')?.scrollIntoView({block:'start',behavior:'smooth'}));}},'Buka pemetaan'));page.append(box);}
+/* V104: lepas halaman berat (kantor virtual & peta) saat pindah menu supaya perpindahan menu ringan */
+let lastPageV104='';
+function teardownV104(){if(lastPageV104===S.page)return;const prev=lastPageV104;lastPageV104=S.page;
+ if(prev==='office'){try{window.OFFICE96?.hide?.();}catch(e){}const h=document.getElementById('p-office');if(h)h.replaceChildren();}
+ if(prev==='peta'){try{window.MAP103?.hide?.();}catch(e){}const h=document.getElementById('p-peta');if(h)h.replaceChildren();}}
 function render(){
-  activeMultiSelect?.close();
+  activeMultiSelect?.close();teardownV104();
   parkFilters();renderConsistencyNoticeV23();
   queueMicrotask(gabSyncV95);
   if(['loss','complaints','csl'].includes(S.page)){SHEETS64.show(S.page);return;}
@@ -7180,8 +7190,8 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 </script>
 
 <script src="price-list-v24.js?v=26"></script>
-<script src="price-list-catalog-v26.js?v=103"></script>
-<script src="price-list-ui-v24.js?v=103"></script>
+<script src="price-list-catalog-v26.js?v=104"></script>
+<script src="price-list-ui-v24.js?v=104"></script>
 <script src="member-v27.js?v=34"></script>
 <script src="member-ui-v27.js?v=37"></script>
 <script src="commercial-v28.js?v=86"></script>
@@ -7217,7 +7227,8 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="sssg-v86.js?v=86"></script>
 <script src="visit-plan-v86.js?v=87"></script>
 <script src="visit-v87.js?v=96"></script>
-<script src="office-v96.js?v=103"></script>
-<script src="map-v103.js?v=103"></script>
+<script src="office-v96.js?v=104"></script>
+<script src="map-v103.js?v=104"></script>
+<script src="map-poi-v104.js?v=104"></script>
 </body>
 </html>

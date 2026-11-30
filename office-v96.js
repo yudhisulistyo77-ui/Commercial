@@ -449,7 +449,7 @@ async function load(force){
  if(!O.data||force){p.append(el('div',{class:'empty'},'Memanggil staf virtual…'));try{O.data=await call('commercial_office_v96',{p_history:60});}catch(e){if(epoch!==O.epoch)return;p.querySelector('.empty')?.remove();p.append(el('div',{class:'note warn'},explain(e)));return;}if(epoch!==O.epoch||S.page!=='office')return;p.querySelector('.empty')?.remove();}
  paint(p);
 }
-O.show=()=>load(false);
+O.show=()=>load(false);O.hide=()=>{clearInterval(O.modeTimer);O.modeTimer=null;O.epoch++;};
 const css=`.of-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
 .of-metric{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}.of-metric span{font-size:12px;color:var(--ink-2)}.of-metric b{font-size:22px}.of-metric b.of-tw{color:var(--warn,#b7791f)}.of-metric b.of-tb{color:var(--bad,#c0392b)}
 .of-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin:0 0 16px}
