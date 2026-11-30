@@ -32,13 +32,38 @@ M.km=(a,b)=>km(a,b);function km(a,b){const R=6371,t=x=>x*Math.PI/180,dl=t(b[0]-a
 function cityOf(n){return norm(n).replace(/^(MAMU|TIGALAPANKAOS)\s+/,'').replace('BTP','MAKASSAR (BTP)').replace('TAMALATE','MAKASSAR (TAMALATE)');}
 const nk=n=>String(n||'').toUpperCase().replace(/TIGALAPAN\s+KAOS/,'TIGALAPANKAOS').replace(/[^A-Z0-9]/g,'');
 const BASEK=Object.fromEntries(Object.entries(BASE).map(([k,v])=>[nk(k),v])),EXACTK=new Set([...EXACT].map(nk));
+/* V105: toko tambahan langsung dari Peta Toko (hanya peta), link Street View khusus, dan titik dari alamat */
+const XKEY='map_extra_stores_v105',SVKEY='store_sv_v105';
+function extras(){try{const v=JSON.parse(S.settings?.[XKEY]||'[]');return Array.isArray(v)?v:[];}catch{return [];}}
+function svLinks(){try{return JSON.parse(S.settings?.[SVKEY]||'{}')||{};}catch{return {};}}
+/* koordinat dari link Google Maps versi panjang (…/@-5.12,119.50,17z atau …!3d-5.12!4d119.50 atau ?q=-5.12,119.50) */
+function llFromUrl(u){const t=decodeURIComponent(String(u||''));let m=t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||t.match(/[?&](?:q|query|ll|destination|viewpoint|cbll)=(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/)||t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+ if(!m)return null;const a=+m[1],b=+m[2];return Math.abs(a)<=12&&b>=94&&b<=142?[a,b]:null;}
+const GEO_LS='geo105:';function geoGet(k,addr){try{const v=JSON.parse(localStorage.getItem(GEO_LS+k)||'null');return v&&v.a===addr?v:null;}catch{return null;}}
+function geoSet(k,addr,ll,src){try{localStorage.setItem(GEO_LS+k,JSON.stringify({a:addr,ll,src,t:Date.now()}));}catch(e){}}
+function cityFromAddr(a){const m=String(a||'').match(/\b(?:Kota|Kabupaten|Kab\.?)\s+([A-Za-z .'-]+?)(?:,|\s+\d{5}|$)/i);return m?m[1].trim().toUpperCase():'';}
+/* titik dari alamat (OpenStreetMap Nominatim, cadangan Photon). Hasil = perkiraan; Master tetap bisa geser/simpan titik tepat. */
+function addrVariants(a){const clean=String(a).replace(/\b[23456789CFGHJMPQRVWX]{4,}\+[23456789CFGHJMPQRVWX]{2,}\b/g,'').replace(/\s+/g,' ').trim(),parts=clean.split(',').map(x=>x.trim()).filter(Boolean),out=[clean];
+ for(let i=1;i<parts.length-1;i++)out.push(parts.slice(i).join(', '));return [...new Set(out)].slice(0,4);}
+async function geocode(addr){for(const q of addrVariants(addr)){
+  try{const j=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=id&accept-language=id&q='+encodeURIComponent(q)).then(r=>r.ok?r.json():[]);if(j&&j[0])return {ll:[+(+j[0].lat).toFixed(6),+(+j[0].lon).toFixed(6)],src:'OSM Nominatim',q};}catch(e){}
+  await new Promise(r=>setTimeout(r,1100));
+  try{const j=await fetch('https://photon.komoot.io/api/?limit=1&lat=-3&lon=120&q='+encodeURIComponent(q)).then(r=>r.ok?r.json():null);const f=j&&j.features&&j.features[0];if(f&&f.properties&&f.properties.countrycode==='ID')return {ll:[+f.geometry.coordinates[1].toFixed(6),+f.geometry.coordinates[0].toFixed(6)],src:'Photon',q};}catch(e){}}
+ return null;}
+async function runGeo(){if(M.geoBusy||!M.pendingGeo||!M.pendingGeo.length)return;M.geoBusy=true;let hit=0;
+ try{for(const g of M.pendingGeo.slice(0,8)){const r=await geocode(g.addr);if(r){geoSet(g.k,g.addr,r.ll,r.src);hit++;}else geoSet(g.k,g.addr,null,'tidak ditemukan');await new Promise(r=>setTimeout(r,1100));}}finally{M.geoBusy=false;}
+ if(hit&&M.map&&document.getElementById('p-peta')?.isConnected){toast(hit+' toko ditaruh di peta dari alamatnya (titik perkiraan — geser bila perlu).');M.keepView=true;await show();M.keepView=false;}}
 function stores(){
- /* sumber alamat sama dengan menu Google Review (bawaan + perubahan di aplikasi) */
- const src=typeof reviewAllStores==='function'?reviewAllStores().filter(s=>s.active!==false):(typeof REVIEW_MAP_DEFAULTS!=='undefined'?REVIEW_MAP_DEFAULTS:[]);
+ /* sumber alamat sama dengan menu Google Review (bawaan + perubahan di aplikasi) + toko tambahan dari Peta Toko */
+ const rv=typeof reviewAllStores==='function'?reviewAllStores().filter(s=>s.active!==false):(typeof REVIEW_MAP_DEFAULTS!=='undefined'?REVIEW_MAP_DEFAULTS:[]);
+ const src=[...rv];for(const x of extras())if(!src.some(r=>nk(r.name)===nk(x.name)))src.push({...x,extra:true});
+ M.pendingGeo=[];
  const ov=overrides(),list=[];M.missing=[];
- for(const r of src){const k=nk(r.name),o=ov[k],ll=o?[o[0],o[1]]:(Number.isFinite(+r.lat)&&Number.isFinite(+r.lng)&&r.lat!==''?[+r.lat,+r.lng]:BASEK[k]);if(!ll){const sm=(S.stores||[]).find(s=>nk(s.name)===k)||r;M.missing.push({key:k,name:r.name,brand:brandOf(r.name),spv:String(sm.spv||'').toUpperCase(),address:r.address||'',url:r.maps_url||''});continue;}
+ for(const r of src){const k=nk(r.name),o=ov[k],fromRow=Number.isFinite(+r.lat)&&Number.isFinite(+r.lng)&&r.lat!==''&&r.lat!=null?[+r.lat,+r.lng]:null,fromUrl=llFromUrl(r.maps_url),addr=String(r.address||'').trim(),geo=!o&&!fromRow&&!fromUrl&&!BASEK[k]&&addr?geoGet(k,addr):null;
+  let ll=o?[o[0],o[1]]:fromRow||fromUrl||BASEK[k]||(geo&&geo.ll)||null;if(!ll&&addr&&!geoGet(k,addr))M.pendingGeo.push({k,addr,name:r.name});
+  if(!ll){const sm=(S.stores||[]).find(s=>nk(s.name)===k)||r;M.missing.push({key:k,name:r.name,brand:brandOf(r.name),spv:String(sm.spv||'').toUpperCase(),address:r.address||'',url:r.maps_url||''});continue;}
   const st=(S.stores||[]).find(s=>nk(s.name)===k)||r;
-  list.push({key:k,name:r.name,store_id:st.id,brand:brandOf(r.name),spv:String(st.spv||'').toUpperCase(),address:r.address||'',url:r.maps_url||'',ll,exact:!!o||(Number.isFinite(+r.lat)&&r.lat!=='')||EXACTK.has(k),city:cityOf(r.name),dist:km(HQ,ll)});}
+  list.push({key:k,name:r.name,store_id:((S.stores||[]).find(x=>nk(x.name)===k)||{}).id??null,brand:r.extra&&r.brand?brandOf(r.brand):brandOf(r.name),spv:String(st.spv||r.spv||'').toUpperCase(),address:r.address||'',url:r.maps_url||'',ll,exact:!!o||!!fromRow||!!fromUrl||EXACTK.has(k),geo:!o&&!fromRow&&!fromUrl&&!BASEK[k]&&!!geo,extra:!!r.extra,city:r.extra&&r.city?String(r.city).toUpperCase():BASEK[k]?cityOf(r.name):(cityFromAddr(addr)||cityOf(r.name)),dist:km(HQ,ll)});}
  return list.sort((a,b)=>a.dist-b.dist);
 }
 function loadLeaflet(){if(window.L)return Promise.resolve();if(M.loading)return M.loading;
@@ -50,17 +75,22 @@ const dark=()=>document.documentElement.dataset.theme==='dark';
 const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
 function tileUrl(){return ESRI+(dark()?'Canvas/World_Dark_Gray_Base':'Canvas/World_Light_Gray_Base')+'/MapServer/tile/{z}/{y}/{x}';}
 function refUrl(){return ESRI+(dark()?'Canvas/World_Dark_Gray_Reference':'Canvas/World_Light_Gray_Reference')+'/MapServer/tile/{z}/{y}/{x}';}
-function modernLayer(at){const base=L.tileLayer(tileUrl(),{maxZoom:19,maxNativeZoom:16,attribution:'Peta dasar &copy; Esri, '+at}),ref=L.tileLayer(refUrl(),{maxZoom:19,maxNativeZoom:16}),
-  roads=L.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:dark()?0.35:0.55}),g=L.layerGroup([base,roads,ref]);
- let err=0,ok=0,fell=false;const fb=()=>{if(fell)return;fell=true;const m=g._map;g.clearLayers();g.addLayer(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:at+' contributors',className:dark()?'mp-dark-tiles':''}));};
+const ZMAX=21;
+/* V105: Modern = kanvas Esri (z ≤ 16); saat diperbesar ke level jalan (z ≥ 17) otomatis memakai peta jalan OSM berwarna lembut agar nama jalan & bangunan tetap tajam */
+function modernLayer(at){const base=L.tileLayer(tileUrl(),{maxZoom:ZMAX,maxNativeZoom:16,attribution:'Peta dasar &copy; Esri, '+at}),ref=L.tileLayer(refUrl(),{maxZoom:ZMAX,maxNativeZoom:16}),
+  roads=L.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:ZMAX,maxNativeZoom:19,opacity:dark()?0.35:0.55}),g=L.layerGroup([base,roads,ref]);
+ const hi=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:ZMAX,maxNativeZoom:19,attribution:at+' contributors',className:'mp-modern-hi'+(dark()?' mp-dark-tiles':'')});
+ const zsync=()=>{const m=g._map;if(!m)return;const z=m.getZoom();if(z>=17){if(!m.hasLayer(hi))m.addLayer(hi);}else if(m.hasLayer(hi))m.removeLayer(hi);};
+ g.on('add',()=>{g._map.on('zoomend',zsync);zsync();});g.on('remove',e=>{const m=e.target._map||M.map;m&&m.off('zoomend',zsync);m&&m.hasLayer(hi)&&m.removeLayer(hi);});
+ let err=0,ok=0,fell=false;const fb=()=>{if(fell)return;fell=true;const m=g._map;g.clearLayers();g.addLayer(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:ZMAX,maxNativeZoom:19,attribution:at+' contributors',className:dark()?'mp-dark-tiles':''}));};
  base.on('tileload',()=>ok++);base.on('tileerror',()=>{err++;if(err>=4&&ok===0)fb();});setTimeout(()=>{if(ok===0&&g._map)fb();},6000);
  g.setTheme=()=>{if(fell)return;base.setUrl(tileUrl());ref.setUrl(refUrl());roads.setOpacity(dark()?0.35:0.55);};return g;}
 function baseLayers(){const at='&copy; OpenStreetMap';return {
  'Modern':modernLayer(at),
- 'Jalan (seperti Google Maps)':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:at+' contributors'}),
- 'Satelit':L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Citra &copy; Esri, Maxar, Earthstar Geographics'}),
-   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:0.9}),
-   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})])};}
+ 'Jalan (seperti Google Maps)':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:ZMAX,maxNativeZoom:19,attribution:at+' contributors'}),
+ 'Satelit':L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:ZMAX,maxNativeZoom:19,attribution:'Citra &copy; Esri, Maxar, Earthstar Geographics'}),
+   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:ZMAX,maxNativeZoom:19,opacity:0.9}),
+   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:ZMAX,maxNativeZoom:19})])};}
 function routeOv(){try{return JSON.parse(S.settings?.[RKEY]||'{}')||{};}catch{return {};}}
 function modesOf(s){const o=routeOv()[s.key];if(Array.isArray(o))return o.filter(m=>MODES[m]);return ROUTE_BASE[Object.keys(ROUTE_BASE).find(k=>nk(k)===s.key)]||['darat'];}
 /* garis melengkung lembut antara titik (agar jalur laut/udara tidak tumpang tindih dengan darat) */
@@ -75,6 +105,8 @@ function popup(s){const g=`https://www.google.com/maps/dir/?api=1&destination=${
  <div class="mp-chips" style="margin-top:6px">${modesOf(s).map(m=>`<span style="background:${MODES[m].c}22;color:${MODES[m].c}">${MODES[m].icon} ${MODES[m].t}</span>`).join('')}</div>
  <div class="mp-act">${s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener">Google Maps</a>`:''}<a href="${g}" target="_blank" rel="noopener">Rute</a><a href="#" onclick="MAP103.street('${s.key}');return false">Street View</a></div>
  <div class="mp-act mp-act2"><a href="#" onclick="MAP103.tool('dist','${s.key}');return false">📏 Jarak ke toko lain</a><a href="#" onclick="MAP103.tool('air','${s.key}');return false">✈ Dari bandara</a><a href="#" onclick="MAPPOI104.open('${s.key}');return false">🏪 Sekitar</a></div>
+ ${master()?`<div class="mp-act mp-act3"><a href="#" onclick="MAP103.setSv('${s.key}');return false">🎥 Atur link Street View</a>${s.extra?`<a href="#" onclick="MAP103.storeForm('${s.key}');return false">✎ Edit toko</a>`:''}</div>`:''}
+ ${s.geo?'<p class="mp-geo">Titik dibuat otomatis dari alamat — geser penanda (✋) bila belum tepat.</p>':''}
  <button type="button" class="mp-zoomin" onclick="MAP103.zoomTo('${s.key}')">Perbesar ke jalan sekitar toko</button></div>`;}
 function draw(list){
  if(!M.map)return;M.layer.clearLayers();M.markers.clear();
@@ -95,7 +127,7 @@ function listPanel(host,list,vis){
  /* V104: toko yang belum punya titik (mis. BAJUTA CLOTHING) tetap tampil, bisa langsung ditaruh di peta */
  const miss=(M.missing||[]).filter(s=>!M.f.brand||s.brand===M.f.brand);
  if(miss.length){host.append(el('div',{class:'mp-gh mp-miss-h'},'Belum ada titik · '+miss.length+' toko'));
-  for(const s of miss)host.append(el('div',{class:'mp-item mp-miss'},el('span',{class:'mp-dot',style:'background:'+BRAND_C[s.brand]}),el('div',{},el('b',{},s.name),el('small',{},s.address||'Alamat belum diisi di menu Google Review'),
+  for(const s of miss)host.append(el('div',{class:'mp-item mp-miss'},el('span',{class:'mp-dot',style:'background:'+BRAND_C[s.brand]}),el('div',{},el('b',{},s.name),el('small',{},s.address||'Alamat belum diisi di menu Google Review'),s.address&&geoGet(s.key,String(s.address).trim())?el('small',{class:'mp-km'},'Alamat tidak ditemukan otomatis — taruh titik manual'):s.address?el('small',{class:'mp-km'},'Mencari titik dari alamat…'):'',
    el('span',{class:'rowline',style:'gap:6px;margin-top:4px'},el('button',{class:'btn sm',type:'button',onclick:()=>placeOnMap(s)},'📍 Klik di peta'),el('button',{class:'btn sm',type:'button',onclick:()=>editCoords(M.list||list,s.key)},'Isi lat, lng')))));}
  const groups=[['ILHAM','Area 1 · SPV Ilham'],['ZULTAN','Area 2 · SPV Zultan'],['','Belum ada SPV']];
  for(const [k,t] of groups){const rows=vis.filter(s=>(s.spv||'')===k);if(!rows.length)continue;
@@ -122,7 +154,7 @@ async function show(){
  const side=el('div',{class:'mp-list'}),mapEl=el('div',{class:'mp-map',id:'mp-map',role:'region','aria-label':'Peta toko'});
  p.replaceChildren(
   el('div',{class:'phead'},el('div',{},el('h1',{},'Peta Toko'),el('p',{},'Lokasi semua cabang MAMU & TIGALAPANKAOS · klik penanda atau daftar untuk alamat, SPV, dan rute.')),el('span',{class:'spacer'}),
-   el('button',{class:'btn sm',onclick:()=>editCoords(list)},'Atur titik & jalur'),el('button',{class:'btn sm mp-editbtn',onclick:toggleEdit},M.edit.on?'Selesai geser':'✋ Geser penanda'),el('button',{class:'btn sm',onclick:()=>tool('dist')},'📏 Jarak antar toko'),el('button',{class:'btn sm',onclick:()=>tool('air')},'✈ Bandara → toko'),el('button',{class:'btn sm',onclick:()=>matrix(list)},'Tabel jarak'),el('button',{class:'btn sm',onclick:()=>window.MAPPOI104?.open()},'🏪 Sekitar toko'),el('button',{class:'btn sm',onclick:()=>document.getElementById('hd-v104')?.scrollIntoView({behavior:'smooth'})},'📅 Hari besar')),
+   el('button',{class:'btn sm pri',onclick:()=>storeForm()},'＋ Tambah toko'),el('button',{class:'btn sm',onclick:()=>editCoords(list)},'Atur titik & jalur'),el('button',{class:'btn sm mp-editbtn',onclick:toggleEdit},M.edit.on?'Selesai geser':'✋ Geser penanda'),el('button',{class:'btn sm',onclick:()=>tool('dist')},'📏 Jarak antar toko'),el('button',{class:'btn sm',onclick:()=>tool('air')},'✈ Bandara → toko'),el('button',{class:'btn sm',onclick:()=>matrix(list)},'Tabel jarak'),el('button',{class:'btn sm',onclick:()=>window.MAPPOI104?.open()},'🏪 Sekitar toko'),el('button',{class:'btn sm',onclick:()=>document.getElementById('hd-v104')?.scrollIntoView({behavior:'smooth'})},'📅 Hari besar')),
   el('div',{class:'mp-stats'},...[['Toko',list.length],['Kota/kabupaten',cities.size],['MAMU',list.filter(s=>s.brand==='MAMU').length],['TIGALAPANKAOS',list.filter(s=>s.brand==='TIGALAPAN').length],...(list.some(s=>s.brand==='OTHER')||M.missing.length?[['Brand lain',list.filter(s=>s.brand==='OTHER').length+M.missing.filter(s=>s.brand==='OTHER').length]]:[]),['Terjauh dari Makassar',far.dist?Math.round(far.dist).toLocaleString('id-ID')+' km · '+far.city:'—']].map(([k,v])=>el('div',{class:'mp-stat'},el('span',{},k),el('b',{},String(v))))),
   el('div',{class:'mp-bar'},q,sel('mp-brand',[['','Semua brand'],['MAMU','MAMU'],['TIGALAPAN','TIGALAPANKAOS'],['OTHER','Brand lain (mis. Bajuta)']],M.f.brand,v=>{M.f.brand=v;refresh();}),sel('mp-spv',[['','Semua SPV'],['ILHAM','SPV Ilham (Area 1)'],['ZULTAN','SPV Zultan (Area 2)']],M.f.spv,v=>{M.f.spv=v;refresh();}),
    el('button',{class:'btn sm',onclick:()=>{M.f={brand:'',spv:'',q:'',modes:{darat:true,laut:true,udara:true}};show();}},'Tampilkan semua')),
@@ -135,7 +167,7 @@ async function show(){
  try{await loadLeaflet();}catch(e){mapEl.replaceChildren(el('div',{class:'note warn',style:'margin:16px'},e.message));listPanel(side,list,list);return;}
  if(!mapEl.isConnected)return;
  if(M.map){M.map.remove();M.map=null;}
- M.map=L.map(mapEl,{zoomControl:true,scrollWheelZoom:true,attributionControl:true,worldCopyJump:false}).setView([-2.6,120.6],6);
+ M.map=L.map(mapEl,{zoomControl:true,scrollWheelZoom:true,attributionControl:true,worldCopyJump:false,maxZoom:ZMAX,zoomSnap:0.5}).setView([-2.6,120.6],6);
  const bl=baseLayers();M.tiles=bl['Modern'];(bl[M.base]||M.tiles).addTo(M.map);
  L.control.layers(bl,null,{position:'topright',collapsed:false}).addTo(M.map);M.map.on('baselayerchange',e=>{M.base=e.name;});
  M.routes=L.layerGroup().addTo(M.map);M.layer=L.layerGroup().addTo(M.map);M.toolLayer=L.layerGroup().addTo(M.map);M.list=list;airMarkers();
@@ -144,6 +176,7 @@ async function show(){
  refresh();zc();setTimeout(()=>M.map&&M.map.invalidateSize(),120);
  try{window.MAPPOI104&&MAPPOI104.attach(M,list);}catch(e){console.warn('poi',e);}
  try{window.HOLIDAY104&&HOLIDAY104.mount(p,list);}catch(e){console.warn('hari besar',e);}
+ setTimeout(runGeo,400);
  if(!M.themeObs){M.themeObs=new MutationObserver(()=>{if(M.tiles&&M.tiles.setTheme)M.tiles.setTheme();});M.themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});}
 }
 
@@ -164,14 +197,29 @@ const fmtKm=v=>v<10?v.toLocaleString('id-ID',{maximumFractionDigits:1}):Math.rou
 const fmtT=m=>m<60?Math.round(m)+' mnt':(m/60<24?(Math.floor(m/60)+' j '+(Math.round(m%60)?Math.round(m%60)+' mnt':'')):Math.round(m/60/24*10)/10+' hari');
 const fmtRange=m=>fmtT(m)+' – '+fmtT(m*1.4);
 function bearing(a,b){const t=x=>x*Math.PI/180,y=Math.sin(t(b[1]-a[1]))*Math.cos(t(b[0])),x=Math.cos(t(a[0]))*Math.sin(t(b[0]))-Math.sin(t(a[0]))*Math.cos(t(b[0]))*Math.cos(t(b[1]-a[1]));return (Math.atan2(y,x)*180/Math.PI+360)%360;}
-/* rute jalan sebenarnya (OSRM, data jalan OpenStreetMap, gratis tanpa kunci) */
-const OSRM='https://router.project-osrm.org',RC=new Map();
+/* rute jalan sebenarnya (OSRM, data jalan OpenStreetMap, gratis tanpa kunci).
+   V105: server cadangan (FOSSGIS) bila server utama sibuk, pilih rute tercepat dari beberapa alternatif,
+   dan catat seberapa jauh titik awal/akhir dirapatkan ke jalan (indikator akurasi titik). */
+const OSRMS=['https://router.project-osrm.org','https://routing.openstreetmap.de/routed-car'],OSRM=OSRMS[0],RC=new Map();
+async function osrmGet(path){let last;for(const base of OSRMS){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),15000);
+  try{const r=await fetch(base+path,{signal:ac.signal});if(!r.ok){last=Error('HTTP '+r.status);continue;}const j=await r.json();if(j.code==='Ok'||j.code==='NoRoute')return j;last=Error(j.code);}catch(e){last=e;}finally{clearTimeout(to);}}
+ throw last||Error('routing');}
 function road(a,b){const k=a.join()+'|'+b.join();if(RC.has(k))return RC.get(k);
- const pr=fetch(`${OSRM}/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true`).then(r=>r.json()).then(j=>{
-  if(j.code!=='Ok'||!j.routes?.length)return null;const r=j.routes[0],roads=new Map();let ferry=0;
+ const pr=osrmGet(`/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true&alternatives=true`).then(j=>{
+  if(j.code!=='Ok'||!j.routes?.length)return null;const r=[...j.routes].sort((x,y)=>x.duration-y.duration)[0],roads=new Map();let ferry=0;
   for(const leg of r.legs)for(const st of leg.steps){if(st.mode==='ferry'){ferry+=st.distance;continue;}const n=[st.ref,st.name].filter(Boolean).join(' · ').trim();if(n)roads.set(n,(roads.get(n)||0)+st.distance);}
-  return {km:r.distance/1000,min:r.duration/60,line:r.geometry.coordinates.map(c=>[c[1],c[0]]),roads:[...roads].sort((x,y)=>y[1]-x[1]).slice(0,4).map(x=>x[0]),ferryKm:ferry/1000};
+  const alt=j.routes.filter(x=>x!==r).sort((x,y)=>x.distance-y.distance)[0];
+  return {km:r.distance/1000,min:r.duration/60,line:r.geometry.coordinates.map(c=>[c[1],c[0]]),roads:[...roads].sort((x,y)=>y[1]-x[1]).slice(0,5).map(x=>x[0]),ferryKm:ferry/1000,
+   snapA:j.waypoints?.[0]?.distance||0,snapB:j.waypoints?.[1]?.distance||0,altKm:alt&&alt.distance<r.distance*0.93?alt.distance/1000:null,altMin:alt?alt.duration/60:null};
  }).catch(()=>{RC.delete(k);return undefined;});RC.set(k,pr);return pr;}
+/* titik terminal penumpang bandara dari OpenStreetMap (bukan titik tengah landasan) — rute bandara jadi dimulai dari pintu terminal */
+const TERM_LS='term105:';
+async function terminalOf(a){try{const v=JSON.parse(localStorage.getItem(TERM_LS+a.code)||'null');if(v&&Date.now()-v.t<30*864e5)return v.ll||a.ll;}catch(e){}
+ const q=`[out:json][timeout:15];(way["aeroway"="terminal"](around:5000,${a.ll[0]},${a.ll[1]});relation["aeroway"="terminal"](around:5000,${a.ll[0]},${a.ll[1]}););out center bb;`;
+ for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']){try{const j=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)}).then(r=>r.ok?r.json():null);if(!j)continue;
+   const best=(j.elements||[]).filter(e=>e.center).map(e=>({e,area:e.bounds?(e.bounds.maxlat-e.bounds.minlat)*(e.bounds.maxlon-e.bounds.minlon):0})).sort((x,y)=>y.area-x.area)[0];
+   const ll=best?[+best.e.center.lat.toFixed(6),+best.e.center.lon.toFixed(6)]:null;try{localStorage.setItem(TERM_LS+a.code,JSON.stringify({ll,t:Date.now()}));}catch(e){}return ll||a.ll;}catch(e){}}
+ return a.ll;}
 const gdir=(a,b)=>`https://www.google.com/maps/dir/?api=1&origin=${a[0]},${a[1]}&destination=${b[0]},${b[1]}&travelmode=driving`;
 function places(){return [...(M.list||stores()).map(s=>({id:'s:'+s.key,name:s.name,ll:(M.edit.pending[s.key]||s.ll),kind:'toko',s})),...AIRPORTS.map(a=>({id:'a:'+a.code,name:'✈ '+a.name+' ('+a.code+')',ll:a.ll,kind:'bandara',a}))];}
 function airMarkers(){if(!M.map)return;M.airLayer=L.layerGroup().addTo(M.map);for(const a of AIRPORTS)L.marker(a.ll,{icon:L.divIcon({className:'mp-pin',iconSize:[26,26],iconAnchor:[13,13],html:'<div class="mp-air">✈</div>'}),title:a.name,zIndexOffset:-200}).bindTooltip(`${a.name} (${a.code}) · ${a.city}${a.note?'<br><i>'+a.note+'</i>':''}`,{className:'mp-tip',direction:'top'}).addTo(M.airLayer);}
@@ -194,12 +242,51 @@ function placeOnMap(s){if(!master()){toast('Masuk sebagai Master untuk menaruh t
  async function pick(e){done();const ll=[+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)];if(!confirm('Simpan titik '+s.name+' di '+ll.join(', ')+'?'))return;
   try{const next={...overrides(),[s.key]:ll},value=JSON.stringify(next);await DB.write('app_settings',[{key:KEY,value}],'key');S.settings[KEY]=value;toast('Titik '+s.name+' disimpan.');RC.clear();M.keepView=true;await show();M.keepView=false;}catch(err){toast('Gagal menyimpan: '+err.message);}}
  M.map.on('click',pick);}
-/* ---------- Street View: titik dirapatkan ke jalan terdekat (foto Street View hanya ada di jalan) & kamera menghadap toko ---------- */
-async function street(k){const s=(M.list||stores()).find(x=>x.key===k);if(!s)return;const w=window.open('about:blank','_blank');let at=s.ll,head=0;
- try{if(w)w.document.write('<p style="font:16px sans-serif;padding:24px">Mencari titik Street View terdekat dari jalan…</p>');}catch(e){}
- try{const j=await fetch(`${OSRM}/nearest/v1/driving/${s.ll[1]},${s.ll[0]}?number=1`).then(r=>r.json());const wp=j.waypoints&&j.waypoints[0];if(j.code==='Ok'&&wp&&wp.distance<400){at=[wp.location[1],wp.location[0]];head=Math.round(bearing(at,s.ll));}}catch(e){}
- const u=`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at[0].toFixed(6)},${at[1].toFixed(6)}&heading=${head}&pitch=0&fov=80`;
+/* ---------- Street View (V105) ----------
+   Dulu titik dirapatkan ke jalan lewat OSRM; itu bisa memilih jalan yang salah (mis. jalan di belakang toko) sehingga meleset jauh.
+   Sekarang: (1) bila Master sudah menyimpan link Street View khusus toko → dipakai langsung (paling tepat);
+   (2) jika tidak, Google diminta membuka panorama TERDEKAT dari penanda toko itu sendiri, kamera diarahkan ke toko
+   hanya bila jalan terdekat < 60 m. Jadi ketepatan mengikuti ketepatan penanda toko. */
+async function street(k){const s=(M.list||stores()).find(x=>x.key===k);if(!s)return;const custom=svLinks()[k];
+ if(custom){window.open(custom,'_blank','noopener');return;}
+ const w=window.open('about:blank','_blank');let head=null;
+ try{if(w)w.document.write('<p style="font:16px sans-serif;padding:24px">Membuka Street View terdekat dari titik toko…</p>');}catch(e){}
+ try{const j=await osrmGet(`/nearest/v1/driving/${s.ll[1]},${s.ll[0]}?number=1`);const wp=j.waypoints&&j.waypoints[0];if(wp&&wp.distance>4&&wp.distance<60)head=Math.round(bearing([wp.location[1],wp.location[0]],s.ll));}catch(e){}
+ const u=`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${s.ll[0].toFixed(6)},${s.ll[1].toFixed(6)}`+(head!=null?`&heading=${head}&pitch=0&fov=80`:'');
  if(w)w.location.href=u;else location.href=u;}
+async function setSv(k){if(!master()){toast('Masuk sebagai Master untuk menyimpan link Street View.');return;}const s=(M.list||[]).find(x=>x.key===k);if(!s)return;
+ const {box,modal}=opsModal('Link Street View · '+s.name),cur=svLinks()[k]||'',inp=el('input',{type:'url',value:cur,placeholder:'https://www.google.com/maps/@-5.12,119.50,3a,75y,…'}),err=el('p',{class:'note warn',hidden:''});
+ box.append(el('p',{class:'sub'},'Di Google Maps buka Street View tepat di depan toko → arahkan kamera ke toko → salin URL dari bilah alamat (atau Bagikan → Salin link) → tempel di sini. Kosongkan untuk kembali ke Street View otomatis.'),inp,err,
+  el('div',{class:'rowline',style:'justify-content:flex-end;margin-top:10px'},el('button',{class:'btn pri',onclick:async()=>{const v=inp.value.trim();if(v){try{const u=new URL(v);if(u.protocol!=='https:'||!/(^|\.)google\.[a-z.]+$|^maps\.app\.goo\.gl$|^goo\.gl$/.test(u.hostname))throw 0;}catch{err.hidden=false;err.textContent='Gunakan link https Google Maps / Street View.';return;}}
+   const next={...svLinks()};if(v)next[k]=v;else delete next[k];try{const value=JSON.stringify(next);await DB.write('app_settings',[{key:SVKEY,value}],'key');S.settings[SVKEY]=value;modal.remove();toast('Link Street View disimpan.');}catch(e){err.hidden=false;err.textContent=e.message;}}},'Simpan')));}
+/* ---------- V105: tambah / ubah toko langsung dari Peta Toko (tersimpan di app_settings map_extra_stores_v105; hanya untuk peta) ---------- */
+function storeForm(key){if(!master()){toast('Masuk sebagai Master untuk menambah toko.');return;}
+ const all=extras(),row=key?all.find(x=>nk(x.name)===key)||{}:{},editing=!!row.name;
+ const {box,modal}=opsModal(editing?'Ubah toko · '+row.name:'Tambah toko di peta');
+ const f=(lbl,inp,hint)=>el('label',{class:'fld'},lbl,inp,hint?el('small',{class:'sub'},hint):'');
+ const name=el('input',{type:'text',value:row.name||'',maxlength:80,placeholder:'mis. BAJUTA CLOTHING PANAKKUKANG'}),
+  brand=el('select',{},...[['MAMU','MAMU'],['TIGALAPANKAOS','TIGALAPANKAOS'],['LAIN','Brand lain']].map(([v,t])=>el('option',{value:v,selected:(row.brand||'LAIN')===v?'':null},t))),
+  city=el('input',{type:'text',value:row.city||'',maxlength:60,placeholder:'mis. MAKASSAR'}),
+  spv=el('select',{},...[['','Belum ada SPV'],['ILHAM','SPV Ilham (Area 1)'],['ZULTAN','SPV Zultan (Area 2)']].map(([v,t])=>el('option',{value:v,selected:(row.spv||'')===v?'':null},t))),
+  addr=el('input',{type:'text',value:row.address||'',maxlength:300,placeholder:'Alamat lengkap'}),url=el('input',{type:'url',value:row.maps_url||'',placeholder:'https://maps.app.goo.gl/… atau https://www.google.com/maps/…'}),
+  co=el('input',{type:'text',value:row.lat!=null&&row.lat!==''?row.lat+', '+row.lng:'',placeholder:'-5.1270, 119.5030'}),err=el('p',{class:'note warn',role:'alert',hidden:''}),info=el('small',{class:'sub'});
+ const parse=v=>{const m=String(v||'').replace(/[°()]/g,'').match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);if(!m)return null;const a=+m[1],b=+m[2];return Math.abs(a)<=12&&b>=94&&b<=142?[a,b]:null;};
+ const pick=el('button',{class:'btn sm',type:'button',onclick:()=>{modal.hidden=true;toast('Klik lokasi toko di peta (perbesar & mode Satelit agar tepat). Esc untuk batal.');const c=M.map.getContainer();c.style.cursor='crosshair';
+   const done=()=>{c.style.cursor='';M.map.off('click',on);document.removeEventListener('keydown',esc1);modal.hidden=false;};const esc1=e=>{if(e.key==='Escape')done();};const on=e=>{co.value=e.latlng.lat.toFixed(6)+', '+e.latlng.lng.toFixed(6);done();};document.addEventListener('keydown',esc1);M.map.on('click',on);}},'📍 Pilih di peta'),
+  find=el('button',{class:'btn sm',type:'button',onclick:async()=>{const u=llFromUrl(url.value);if(u){co.value=u.join(', ');info.textContent='Koordinat diambil dari link Google Maps.';return;}if(!addr.value.trim()){info.textContent='Isi alamat dulu.';return;}info.textContent='Mencari titik dari alamat…';find.disabled=true;const r=await geocode(addr.value).catch(()=>null);find.disabled=false;if(r){co.value=r.ll.join(', ');info.textContent='Ditemukan lewat '+r.src+' (perkiraan). Cek di peta & geser bila perlu.';M.map&&M.map.flyTo(r.ll,17);}else info.textContent='Alamat tidak ditemukan otomatis — pakai 📍 Pilih di peta atau tempel lat, lng dari Google Maps.';}},'🔎 Cari dari alamat / link');
+ box.append(el('p',{class:'sub'},'Toko ini hanya ditambahkan ke Peta Toko (tidak membuat outlet Moka atau mengubah menu lain). Untuk toko yang sudah ada di menu Google Review, cukup isi titiknya lewat daftar "Belum ada titik".'),
+  f('Nama toko *',name),el('div',{class:'grid g2'},f('Brand',brand),f('SPV',spv)),f('Kota / kabupaten',city),f('Alamat',addr),f('Link Google Maps',url,'Link panjang Google Maps otomatis terbaca titiknya; link pendek maps.app.goo.gl tetap disimpan untuk tombol Google Maps.'),
+  f('Koordinat (lat, lng)',co,'Klik kanan lokasi di Google Maps → klik angka koordinat untuk menyalin.'),el('div',{class:'rowline',style:'gap:6px'},pick,find),info,err,
+  el('div',{class:'rowline',style:'justify-content:space-between;margin-top:12px'},editing?el('button',{class:'btn',type:'button',onclick:async()=>{if(!confirm('Hapus '+row.name+' dari peta?'))return;try{await saveExtras(all.filter(x=>x!==row));modal.remove();toast('Toko dihapus dari peta.');show();}catch(e){err.hidden=false;err.textContent=e.message;}}},'Hapus dari peta'):el('span'),
+   el('button',{class:'btn pri',type:'button',onclick:async()=>{const n=name.value.trim().toUpperCase().replace(/\s+/g,' ');if(!n){err.hidden=false;err.textContent='Nama toko wajib diisi.';return;}
+    const clash=(M.list||[]).concat(M.missing||[]).some(x=>x.key===nk(n)&&(!editing||nk(row.name)!==nk(n)));if(clash){err.hidden=false;err.textContent='Nama toko sudah ada di peta.';return;}
+    let ll=parse(co.value)||llFromUrl(url.value);if(co.value.trim()&&!parse(co.value)){err.hidden=false;err.textContent='Format koordinat tidak valid. Contoh: -5.1270, 119.5030';return;}
+    if(url.value.trim()){try{const u=new URL(url.value.trim());if(u.protocol!=='https:')throw 0;}catch{err.hidden=false;err.textContent='Link Google Maps harus https.';return;}}
+    if(!ll&&!addr.value.trim()){err.hidden=false;err.textContent='Isi koordinat, link Google Maps panjang, atau alamat agar toko bisa ditaruh di peta.';return;}
+    const rec={id:row.id||Date.now(),name:n,brand:brand.value==='LAIN'?'':brand.value,city:city.value.trim().toUpperCase(),spv:spv.value,address:addr.value.trim(),maps_url:url.value.trim(),lat:ll?ll[0]:'',lng:ll?ll[1]:''};
+    try{await saveExtras(editing?all.map(x=>x===row?rec:x):[...all,rec]);modal.remove();toast(editing?'Toko diperbarui.':'Toko ditambahkan ke peta.');M.keepView=false;await show();const m=M.markers.get(nk(n));if(m&&M.map){M.map.flyTo(m.getLatLng(),16);setTimeout(()=>m.openPopup(),900);}}catch(e){err.hidden=false;err.textContent=e.message;}}},editing?'Simpan perubahan':'Tambah toko')));
+ setTimeout(()=>name.focus(),50);}
+async function saveExtras(list){const value=JSON.stringify(list);await DB.write('app_settings',[{key:XKEY,value}],'key');S.settings[XKEY]=value;}
 /* ---------- panel alat: jarak antar toko & bandara → toko ---------- */
 function tool(kind,key){M.toolState={kind,key};paintTool();document.getElementById('mp-map')?.scrollIntoView({block:'nearest',behavior:'smooth'});}
 function selPlace(val,opts,on){const s=el('select',{});const g1=el('optgroup',{label:'Toko'}),g2=el('optgroup',{label:'Bandara'});for(const o of opts)(o.kind==='toko'?g1:g2).append(el('option',{value:o.id,selected:o.id===val?'':null},o.name));s.append(g1);if(opts.some(o=>o.kind!=='toko'))s.append(g2);s.onchange=()=>on(s.value);return s;}
@@ -211,19 +298,23 @@ function routeCard(r,a,b,straight,title){const box=el('div',{class:'mp-rc'});box
  if(r===undefined){box.append(el('p',{class:'note warn'},'Layanan rute jalan sedang tidak dapat dihubungi. Jarak garis lurus: '+fmtKm(straight)+' km. Cek rute pasti lewat Google Maps.'));}
  else if(r===null){box.append(el('p',{},'Tidak ada jalur darat yang tersambung (beda pulau). Jarak garis lurus ± '+fmtKm(straight)+' km — gunakan jalur laut atau udara.'));}
  else{box.append(el('div',{class:'mp-rk'},el('div',{},el('small',{},'Jarak jalan'),el('b',{},fmtKm(r.km)+' km')),el('div',{},el('small',{},'Waktu tempuh mobil'),el('b',{},fmtRange(r.min))),el('div',{},el('small',{},'Garis lurus'),el('b',{},fmtKm(straight)+' km'))),
-   r.roads.length?el('p',{class:'mp-via'},'Lewat: ',...r.roads.flatMap((n,i)=>[i?' → ':'',el('b',{},n)])):'',r.ferryKm>0.5?el('p',{class:'note'},'⛴ Termasuk penyeberangan ferry ± '+fmtKm(r.ferryKm)+' km — waktu tunggu kapal belum dihitung.'):'');}
+   r.roads.length?el('p',{class:'mp-via'},'Jalan utama yang dilewati: ',...r.roads.flatMap((n,i)=>[i?' · ':'',el('b',{},n)])):'',
+   r.altKm?el('p',{class:'sub'},'Ada rute alternatif lebih pendek ± '+fmtKm(r.altKm)+' km (± '+fmtT(r.altMin)+'), biasanya lewat jalan lebih kecil.'):'',
+   (r.snapA>150||r.snapB>150)?el('p',{class:'note warn'},'Titik '+(r.snapA>150?'awal':'tujuan')+' berjarak '+Math.round(Math.max(r.snapA,r.snapB))+' m dari jalan terdekat — kemungkinan penanda belum tepat. Geser penanda (✋) agar jarak lebih akurat.'):'',r.ferryKm>0.5?el('p',{class:'note'},'⛴ Termasuk penyeberangan ferry ± '+fmtKm(r.ferryKm)+' km — waktu tunggu kapal belum dihitung.'):'');}
  box.append(el('div',{class:'mp-act'},el('a',{href:gdir(a,b),target:'_blank',rel:'noopener'},'Buka rute di Google Maps (lalu lintas terkini)')));return box;}
+function approxWarn(...xs){const a=xs.filter(o=>o&&o.s&&!o.s.exact);return a.length?el('p',{class:'note warn'},'⚠ Titik '+a.map(o=>o.s.name).join(' & ')+' masih perkiraan, jadi jarak bisa meleset. '+(master()?'Geser penanda (✋) atau isi lat, lng di "Atur titik & jalur".':'Minta Master menyesuaikan titiknya.')):'';}
 async function paintTool(){const t=M.toolState,host=M.toolEl;if(!host)return;if(!t){host.hidden=true;host.replaceChildren();M.toolLayer?.clearLayers();return;}host.hidden=false;
  const opts=places(),close=el('button',{class:'btn sm',onclick:()=>{M.toolState=null;paintTool();}},'Tutup'),out=el('div',{class:'mp-tout'},el('p',{class:'sub'},'Menghitung rute jalan…'));
  if(t.kind==='dist'){t.a=t.a||(t.key?'s:'+t.key:opts[0].id);t.b=t.b||(opts.find(o=>o.kind==='toko'&&o.id!==t.a)||opts[1]).id;
   const A=opts.find(o=>o.id===t.a)||opts[0],B=opts.find(o=>o.id===t.b)||opts[1];
   host.replaceChildren(el('div',{class:'mp-th'},el('b',{},'📏 Jarak antar toko'),el('label',{},'Dari ',selPlace(t.a,opts,v=>{t.a=v;paintTool();})),el('button',{class:'btn sm',title:'Tukar',onclick:()=>{[t.a,t.b]=[t.b,t.a];paintTool();}},'⇄'),el('label',{},'Ke ',selPlace(t.b,opts,v=>{t.b=v;paintTool();})),close),out);
   if(A.id===B.id){out.replaceChildren(el('p',{class:'sub'},'Pilih dua lokasi yang berbeda.'));return;}
-  const r=await road(A.ll,B.ll);if(M.toolState!==t)return;const straight=km(A.ll,B.ll);drawRoute(r,A.ll,B.ll);
-  const cards=[routeCard(r,A.ll,B.ll,straight,A.name.replace('✈ ','')+' → '+B.name.replace('✈ ',''))];
+  const [pa,pb]=await Promise.all([A.kind==='bandara'?terminalOf(A.a):A.ll,B.kind==='bandara'?terminalOf(B.a):B.ll]);if(M.toolState!==t)return;
+  const r=await road(pa,pb);if(M.toolState!==t)return;const straight=km(pa,pb);drawRoute(r,pa,pb);
+  const cards=[approxWarn(A,B),routeCard(r,pa,pb,straight,A.name.replace('✈ ','')+' → '+B.name.replace('✈ ',''))];
   /* bila tidak ada jalan darat: tawarkan kombinasi bandara → bandara */
   if(r===null){const na=AIRPORTS.map(x=>({x,d:km(A.ll,x.ll)})).sort((p,q)=>p.d-q.d)[0].x,nb=AIRPORTS.map(x=>({x,d:km(B.ll,x.ll)})).sort((p,q)=>p.d-q.d)[0].x;
-   if(na!==nb){const [r1,r2]=await Promise.all([road(A.ll,na.ll),road(nb.ll,B.ll)]);if(M.toolState!==t)return;const fl=km(na.ll,nb.ll),flm=fl/700*60+30;
+   if(na!==nb){const [ta,tb]=await Promise.all([terminalOf(na),terminalOf(nb)]);const [r1,r2]=await Promise.all([road(A.ll,ta),road(tb,B.ll)]);if(M.toolState!==t)return;const fl=km(na.ll,nb.ll),flm=fl/700*60+30;
     cards.push(el('div',{class:'mp-rc'},el('div',{class:'mp-rh'},el('b',{},'Pilihan lewat udara')),el('ol',{class:'mp-steps'},
      el('li',{},'🚗 '+A.name.replace('✈ ','')+' → '+na.name+' ('+na.code+'): '+(r1?fmtKm(r1.km)+' km · '+fmtRange(r1.min):'± '+fmtKm(km(A.ll,na.ll))+' km')),
      el('li',{},'✈ Penerbangan '+na.code+' → '+nb.code+': ± '+fmtKm(fl)+' km, ± '+fmtT(flm)+' di udara (belum termasuk check-in; cek jadwal & rute langsung/transit di maskapai)'),
@@ -234,26 +325,28 @@ async function paintTool(){const t=M.toolState,host=M.toolEl;if(!host)return;if(
  const stOpts=opts.filter(o=>o.kind==='toko');t.s=t.s||(t.key?'s:'+t.key:stOpts[0].id);const S0=stOpts.find(o=>o.id===t.s)||stOpts[0];
  const near=AIRPORTS.map(a=>({a,d:km(a.ll,S0.ll)})).sort((p,q)=>p.d-q.d).filter((x,i)=>i<2||x.a.code==='UPG').slice(0,3);
  host.replaceChildren(el('div',{class:'mp-th'},el('b',{},'✈ Dari bandara ke toko'),el('label',{},'Toko ',selPlace(t.s,stOpts,v=>{t.s=v;t.pick=null;paintTool();})),close),out);
- const rs=await Promise.all(near.map(x=>road(x.a.ll,S0.ll)));if(M.toolState!==t)return;
+ const terms=await Promise.all(near.map(x=>terminalOf(x.a)));if(M.toolState!==t)return;const rs=await Promise.all(near.map((x,i)=>road(terms[i],S0.ll)));if(M.toolState!==t)return;
  const best=rs.map((r,i)=>({r,i})).filter(x=>x.r).sort((p,q)=>p.r.min-q.r.min)[0];const pick=t.pick??(best?best.i:0);
- out.replaceChildren(el('p',{class:'sub'},'Bandara terdekat dari '+S0.name+'. Klik salah satu untuk melihat jalurnya di peta. Waktu tempuh adalah perkiraan berkendara mobil/taksi/ojek online; lalu lintas & cuaca belum dihitung.'),
+ out.replaceChildren(approxWarn(S0),el('p',{class:'sub'},'Bandara terdekat dari '+S0.name+'. Rute dihitung dari terminal penumpang (data OpenStreetMap) lewat jalan raya. Klik salah satu untuk melihat jalurnya di peta. Waktu tempuh = perkiraan mobil/taksi tanpa macet; cek angka terkini di Google Maps.'),
   el('div',{class:'mp-airs'},...near.map((x,i)=>{const r=rs[i],c=el('button',{type:'button',class:'mp-airc'+(i===pick?' on':''),onclick:()=>{t.pick=i;paintTool();}},
    el('b',{},'✈ '+x.a.code+' · '+x.a.name),el('small',{},x.a.city+(best&&best.i===i?' · tercepat':'')),
    el('span',{},r?fmtKm(r.km)+' km · '+fmtRange(r.min):r===null?'tidak ada jalan darat (beda pulau)':'rute tidak dapat dihitung · ± '+fmtKm(x.d)+' km garis lurus'),x.a.note?el('i',{},x.a.note):'');return c;})),
-  routeCard(rs[pick],near[pick].a.ll,S0.ll,near[pick].d,near[pick].a.code+' → '+S0.name));
- drawRoute(rs[pick],near[pick].a.ll,S0.ll,'#7c3aed');}
+  routeCard(rs[pick],terms[pick],S0.ll,km(terms[pick],S0.ll),near[pick].a.code+' (terminal) → '+S0.name));
+ drawRoute(rs[pick],terms[pick],S0.ll,'#7c3aed');}
 /* ---------- tabel jarak jalan semua toko (OSRM table) ---------- */
 async function matrix(list){const {box,modal}=opsModal('Tabel jarak antar toko'),pts=list.map(s=>M.edit.pending[s.key]||s.ll);
  box.append(el('p',{class:'sub'},'Jarak jalan (km) dan perkiraan waktu mobil antar toko, dihitung dari data jalan OpenStreetMap. "Udara/laut" = tidak tersambung jalan darat (beda pulau); angka abu-abu = garis lurus.'));const hold=el('div',{class:'mp-mx'},el('p',{class:'sub'},'Menghitung…'));box.append(hold);
- let d=null,t=null;try{const j=await fetch(`${OSRM}/table/v1/driving/${pts.map(p=>p[1]+','+p[0]).join(';')}?annotations=distance,duration`).then(r=>r.json());if(j.code==='Ok'){d=j.distances;t=j.durations;}}catch(e){}
+ let d=null,t=null;try{const j=await osrmGet(`/table/v1/driving/${pts.map(p=>p[1]+','+p[0]).join(';')}?annotations=distance,duration`);if(j.code==='Ok'){d=j.distances;t=j.durations;}}catch(e){}
+ const appx=list.filter(s=>!s.exact);if(appx.length)box.insertBefore(el('p',{class:'note warn'},'Titik '+appx.map(s=>s.name).join(', ')+' masih perkiraan — jarak dari/ke toko tersebut bisa meleset sampai beberapa km.'),hold);
  const short=n=>n.replace(/^TIGALAPANKAOS\s+/,'TLK ').replace(/^MAMU\s+/,'MAMU ');
  const tbl=el('table',{class:'mp-mxt','data-enh':'1'},el('thead',{},el('tr',{},el('th',{},''),...list.map(s=>el('th',{},short(s.name))))),el('tbody',{},...list.map((a,i)=>el('tr',{},el('th',{},short(a.name)),...list.map((b,j)=>{if(i===j)return el('td',{class:'mx-0'},'—');const v=d&&d[i][j],tt=t&&t[i][j],sl=km(pts[i],pts[j]);
    if(v==null||(v/1000>sl*4&&sl>80))return el('td',{class:'mx-x',title:'Tidak tersambung jalan darat'},el('span',{},fmtKm(sl)),el('small',{},'udara/laut'));
    return el('td',{title:a.name+' → '+b.name+': '+fmtKm(v/1000)+' km jalan, ± '+fmtT(tt/60)},el('b',{},fmtKm(v/1000)),el('small',{},fmtT(tt/60)));})))));
  hold.replaceChildren(d?tbl:el('p',{class:'note warn'},'Layanan rute jalan tidak dapat dihubungi; coba lagi nanti.'));if(!d)hold.append(tbl);}
-M.tool=tool;M.street=street;
-M.show=show;M.hide=()=>{try{window.MAPPOI104&&MAPPOI104.detach();}catch(e){}if(M.map){try{M.map.remove();}catch(e){}M.map=null;}M.markers=new Map();M.edit={on:false,pending:{}};M.toolState=null;};M.zoomTo=k=>{const m=M.markers.get(k);if(m&&M.map)M.map.flyTo(m.getLatLng(),17,{duration:1});};
-document.head.append(el('style',{id:'map-v103'},`.mp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}.mp-stat{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column}.mp-stat span{font-size:12px;color:var(--ink-2)}.mp-stat b{font-size:20px}
+M.tool=tool;M.street=street;M.setSv=setSv;M.storeForm=storeForm;
+M.show=show;M.hide=()=>{try{window.MAPPOI104&&MAPPOI104.detach();}catch(e){}if(M.map){try{M.map.remove();}catch(e){}M.map=null;}M.markers=new Map();M.edit={on:false,pending:{}};M.toolState=null;};M.zoomTo=k=>{const m=M.markers.get(k);if(m&&M.map)M.map.flyTo(m.getLatLng(),18.5,{duration:1});};
+document.head.append(el('style',{id:'map-v103'},`.mp-map{position:relative;z-index:0;isolation:isolate}.mp-act3 a{font-size:11.5px}.mp-geo{font-size:11px;color:#b45309;margin:6px 0 0}.mp-modern-hi{filter:saturate(.45) brightness(1.04)}.mp-dark-tiles.mp-modern-hi{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
+.mp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}.mp-stat{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column}.mp-stat span{font-size:12px;color:var(--ink-2)}.mp-stat b{font-size:20px}
 .mp-editbar{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;background:rgba(224,122,63,.10);border:1px solid rgba(224,122,63,.45);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:13px}.mp-pend{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:12px}
 .mp-tool{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:10px 12px;margin:0 0 10px}.mp-th{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mp-th label{display:flex;gap:6px;align-items:center;font-size:13px}.mp-th select{max-width:260px}.mp-th>button:last-child{margin-left:auto}
 .mp-side{display:flex;flex-direction:column;gap:8px;min-height:0}.mp-side>.mp-list{flex:1 1 auto;min-height:120px}.mp-side>.mp-tool,.mp-side>.mp-editbar{flex:0 1 auto;max-height:72%;overflow:auto;margin:0}@media(max-width:860px){.mp-side>.mp-tool,.mp-side>.mp-editbar{max-height:none}}@media(min-width:861px){.mp-wrap:has(.mp-tool:not([hidden])){grid-template-columns:minmax(0,1fr) 380px}}

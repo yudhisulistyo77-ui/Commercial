@@ -45,15 +45,19 @@ async function loadMembers(){if(P.members)return P.members;if(P.mLoading)return 
   P.members=rows.map(r=>{const ck=cityKey(r.city),pin=pins[r.customer_key];return {id:r.customer_key,name:nmClean(r.name),city:r.city||'',stores:String(r.stores||'').toUpperCase(),ck,ll:pin?[pin.lat,pin.lng]:(CITY[ck]||null),exact:!!pin};});
   return P.members;})().finally(()=>P.mLoading=null);return P.mLoading;}
 
-/* ---------- OpenStreetMap (Overpass) ---------- */
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-function q(ll,r){const a=`(around:${r},${ll[0]},${ll[1]})`;return `[out:json][timeout:25];(
-nwr${a}["shop"~"^(clothes|fashion|boutique|department_store|mall|tailor|copyshop|printing|sewing|courier)$"];
-nwr${a}["craft"~"^(tailor|printer|dressmaker|sewing|screen_printer)$"];
-nwr${a}["amenity"~"^(bank|post_office|university|college|school|marketplace|townhall)$"];
-nwr${a}["office"~"^(government|courier|logistics)$"];
-nwr${a}["name"~"sablon|konveksi|konfeksi|screen print|digital print|percetakan|bordir|JNE|J&T|SiCepat|Ninja Xpress|Lion Parcel|AnterAja|TIKI|Wahana|ID Express|SPX",i];
-);out center tags 400;`;}
+/* ---------- OpenStreetMap (Overpass) · V105 ----------
+   Penyebab V104 lambat/kosong: satu query besar dengan batas 400 hasil — di kota besar hasil terpotong sehingga kategori
+   seperti bank/instansi bisa kosong, dan query nama (regex) membuat server lambat/timeout.
+   V105: (1) data siap pakai poi-cache-v105.json yang dibangun otomatis tiap minggu oleh GitHub Actions (radius 10 km
+   untuk semua toko) → tampil seketika; (2) bila belum ada/lebih lama, query langsung dipecah per kelompok, dijalankan
+   paralel di beberapa server Overpass, tanpa batas 400, dan hasil tampil bertahap. */
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const GROUPS=[
+ {id:'instansi',t:'Bank, ekspedisi & kantor',f:a=>`nwr${a}["amenity"~"^(bank|post_office|townhall)$"];nwr${a}["office"~"^(government|courier|logistics)$"];nwr${a}["shop"="courier"];`},
+ {id:'toko',t:'Toko pakaian & pusat belanja',f:a=>`nwr${a}["shop"~"^(clothes|fashion|boutique|department_store|mall)$"];nwr${a}["amenity"="marketplace"];`},
+ {id:'sablon',t:'Sablon, percetakan & penjahit',f:a=>`nwr${a}["shop"~"^(tailor|copyshop|printing|sewing)$"];nwr${a}["craft"~"^(tailor|printer|dressmaker|sewing|screen_printer)$"];`},
+ {id:'edu',t:'Kampus & sekolah',f:a=>`nwr${a}["amenity"~"^(university|college|school)$"];`},
+ {id:'nama',t:'Nama usaha (sablon/konveksi/ekspedisi)',f:a=>`nwr${a}["name"~"sablon|konveksi|konfeksi|screen print|digital print|percetakan|bordir|JNE|J&T|SiCepat|Ninja Xpress|Lion Parcel|AnterAja|TIKI|Wahana|ID Express|SPX",i];`}];
 function classify(t){const n=t.name||t.brand||'',sh=t.shop||'',am=t.amenity||'',of=t.office||'',cr=t.craft||'';
  if(SABLON_N.test(n)||/^(tailor|copyshop|printing|sewing)$/.test(sh)||cr)return 'sablon';
  if(COURIER.test(n)||sh==='courier'||/^(courier|logistics)$/.test(of)||am==='post_office')return 'eksp';
@@ -63,47 +67,71 @@ function classify(t){const n=t.name||t.brand||'',sh=t.shop||'',am=t.amenity||'',
  if(sh==='mall'||sh==='department_store'||am==='marketplace')return 'mall';
  if(/^(clothes|fashion|boutique)$/.test(sh))return 'komp';
  return null;}
-function cacheGet(k){if(P.cache.has(k))return P.cache.get(k);try{const v=JSON.parse(localStorage.getItem('poi104:'+k)||'null');if(v&&Date.now()-v.t<7*864e5){P.cache.set(k,v.d);return v.d;}}catch(e){}return null;}
-function cacheSet(k,d){P.cache.set(k,d);try{localStorage.setItem('poi104:'+k,JSON.stringify({t:Date.now(),d}));}catch(e){}}
-async function osm(ll,r){const k=ll.map(v=>v.toFixed(4)).join(',')+'@'+r,c=cacheGet(k);if(c)return c;let last;
- for(const u of OVERPASS){try{const res=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q(ll,r))});if(!res.ok){last=Error('Overpass '+res.status);continue;}const j=await res.json();
-   const out=[];for(const e of j.elements||[]){const t=e.tags||{},cat=classify(t);if(!cat)continue;const p=e.type==='node'?[e.lat,e.lon]:e.center?[e.center.lat,e.center.lon]:null;if(!p)continue;
-    out.push({id:e.type[0]+e.id,cat,name:t.name||t.brand||t.operator||(CATS[cat].t+' (tanpa nama)'),ll:p,big:cat==='komp'&&BIG_COMP.test(t.name||t.brand||''),addr:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' '),src:'OSM'});}
-   cacheSet(k,out);return out;}catch(e){last=e;}}
- throw last||Error('Data OpenStreetMap tidak dapat dimuat');}
+const mkItem=(id,cat,name,ll,addr)=>({id,cat,name:name||(CATS[cat].t+' (tanpa nama)'),ll,big:cat==='komp'&&BIG_COMP.test(name||''),addr:addr||'',src:'OSM'});
+function fromElements(els){const out=[];for(const e of els||[]){const t=e.tags||{},cat=classify(t);if(!cat)continue;const p=e.type==='node'?[e.lat,e.lon]:e.center?[e.center.lat,e.center.lon]:null;if(!p)continue;
+  out.push(mkItem(e.type[0]+e.id,cat,t.name||t.brand||t.operator,p,[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' ')));}return out;}
+const LS='poi105:';
+function cacheGet(k){if(P.cache.has(k))return P.cache.get(k);try{const v=JSON.parse(localStorage.getItem(LS+k)||'null');if(v&&Date.now()-v.t<7*864e5){P.cache.set(k,v.d);return v.d;}}catch(e){}return null;}
+function cacheSet(k,d){P.cache.set(k,d);try{localStorage.setItem(LS+k,JSON.stringify({t:Date.now(),d}));}catch(e){try{for(const x of Object.keys(localStorage))if(x.startsWith(LS)||x.startsWith('poi104:'))localStorage.removeItem(x);}catch(_){}}}
+/* data siap pakai dari GitHub Actions */
+async function shared(){if(P.sharedP)return P.sharedP;P.sharedP=fetch('poi-cache-v105.json?d='+new Date().toISOString().slice(0,10),{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);return P.sharedP;}
+function sharedFor(sh,key,ll,r){const x=sh&&sh.stores&&sh.stores[key];if(!x||!x.ll||km(x.ll,ll)>0.05||r>(sh.radius||0))return null;
+ return {items:(x.items||[]).map(a=>mkItem(a[0],a[1],a[2],[a[3],a[4]],a[5]||'')),date:sh.generated};}
+async function overpass(query,start){let last;for(let n=0;n<OVERPASS.length;n++){const u=OVERPASS[(start+n)%OVERPASS.length],ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);
+  try{const res=await fetch(u,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(query)});if(!res.ok){last=Error('server '+res.status);continue;}const j=await res.json();if(j.remark&&/runtime error|timed out/i.test(j.remark)&&!(j.elements||[]).length){last=Error('timeout');continue;}return j.elements||[];}
+  catch(e){last=e.name==='AbortError'?Error('server lambat'):e;}finally{clearTimeout(to);}}
+ throw last||Error('Overpass');}
+/* query langsung, bertahap per kelompok; onPart dipanggil tiap kelompok selesai */
+async function osmLive(ll,r,onPart,skipEdu){const k=ll.map(v=>v.toFixed(4)).join(',')+'@'+r,c=cacheGet(k);if(c){onPart(c,GROUPS.length,GROUPS.length,[]);return c;}
+ const a=`(around:${r},${ll[0]},${ll[1]})`,seen=new Map(),errs=[];let done=0;
+ await Promise.all(GROUPS.map(async(g,i)=>{try{const els=await overpass(`[out:json][timeout:25];(${g.f(a)});out center tags;`,i);for(const it of fromElements(els))if(!seen.has(it.id))seen.set(it.id,it);}catch(e){errs.push(g.t+': '+e.message);}
+  done++;onPart([...seen.values()],done,GROUPS.length,errs);}));
+ const out=[...seen.values()];if(!errs.length)cacheSet(k,out);return out;}
+async function osm(ll,r,key,onPart){const sh=await shared(),hit=sharedFor(sh,key,ll,r);P.sharedHit=!!hit;if(hit){const items=hit.items.filter(x=>km(ll,x.ll)*1000<=r*1.02);onPart&&onPart(items,1,1,[],hit.date);return items;}
+ return osmLive(ll,r,onPart||(()=>{}));}
+P.refreshLive=()=>{P.forceLive=true;run();};
 
 /* ---------- gambar & panel ---------- */
 const icon=(c,big,exact=true)=>L.divIcon({className:'poi-pin',iconSize:[24,24],iconAnchor:[12,12],html:`<div class="poi-i${big?' big':''}${exact?'':' approx'}" style="--c:${CATS[c].c}">${CATS[c].ic}</div>`});
 function storeOf(){const M=window.MAP103,list=M.list||[];return list.find(s=>s.key===P.store)||list[0]||null;}
-async function run(){const M=window.MAP103,s=storeOf(),box=P.el;if(!M.map||!s||!box)return;P.store=s.key;const ll=(M.edit?.pending?.[s.key])||s.ll,r=P.radius;
+async function run(){const M=window.MAP103,s=storeOf(),box=P.el;if(!M.map||!s||!box)return;P.store=s.key;const ll=(M.edit?.pending?.[s.key])||s.ll,r=P.radius,tok=P.tok=(P.tok||0)+1;
  if(!P.layer)P.layer=L.layerGroup().addTo(M.map);P.layer.clearLayers();
  P.layer.addLayer(L.circle(ll,{radius:r,color:'#4f46e5',weight:1.5,dashArray:'6 6',fillOpacity:0.04,interactive:false}));
- paint({loading:true});
- if(!P.members&&!P.mLoading)loadMembers().then(()=>{if(P.on&&P.store===s.key)run();}).catch(()=>{});const mem=P.members||[];
- const os=await osm(ll,r).then(x=>({ok:x})).catch(e=>({err:e.message}));
- if(P.store!==s.key||!M.map)return;
- const items=[];
- for(const x of (os.ok||[])){const d=km(ll,x.ll);if(d*1000<=r*1.05)items.push({...x,d});}
+ M.map.fitBounds(L.latLng(ll).toBounds(r*2.2),{animate:true});
+ P.last=null;P.prog={done:0,total:1,errs:[],date:null};paint({loading:true});
+ if(!P.members&&!P.mLoading)loadMembers().then(()=>{if(P.on&&P.store===s.key&&P.tok===tok)build(s,ll,r,P.osmItems||[]);}).catch(()=>{});
+ const live=P.forceLive;P.forceLive=false;P.osmItems=[];
+ const onPart=(items,done,total,errs,date)=>{if(P.tok!==tok)return;P.osmItems=items;P.prog={done,total,errs,date:date||null};build(s,ll,r,items);};
+ try{if(live){const k=ll.map(v=>v.toFixed(4)).join(',')+'@'+r;P.cache.delete(k);try{localStorage.removeItem(LS+k);}catch(e){}await osmLive(ll,r,onPart);}else await osm(ll,r,s.key,onPart);}
+ catch(e){if(P.tok===tok){P.prog={done:1,total:1,errs:[e.message]};build(s,ll,r,[]);}}}
+function build(s,ll,r,osmItems){const M=window.MAP103;if(!M.map||!P.layer)return;const mem=P.members||[],items=[];
+ for(const x of osmItems){const d=km(ll,x.ll);if(d*1000<=r*1.02)items.push({...x,d});}
  for(const x of manual())if(!x.member&&CATS[x.cat]){const d=km(ll,[x.lat,x.lng]);if(d*1000<=r)items.push({id:'m'+x.id,cat:x.cat,name:x.name,ll:[x.lat,x.lng],d,src:'Master',manual:x,big:x.cat==='komp'&&BIG_COMP.test(x.name)});}
  /* member: yang punya titik tepat dihitung bila dalam radius; sisanya ditampilkan per kota toko (perkiraan) */
  const sc=cityKey(s.city.replace(/\s*\(.*\)/,'')),near=[];
  for(const m of mem){if(m.exact){const d=km(ll,m.ll);if(d*1000<=r)items.push({id:'mb'+m.id,cat:'sablon',name:m.name,ll:m.ll,d,src:'Member',member:m});}else if(m.ck===sc||(m.ll&&km(ll,m.ll)<=25)||nk2(m.stores).includes(nk2(s.name)))near.push(m);}
- items.sort((a,b)=>a.d-b.d);const sk=nk2(s.name);near.sort((a,b)=>(nk2(b.stores).includes(sk)-nk2(a.stores).includes(sk))||((b.ck===sc)-(a.ck===sc))||a.name.localeCompare(b.name));P.last={s,ll,items,near,err:os.err};
- for(const it of items){if(!P.cats[it.cat])continue;const mk=L.marker(it.ll,{icon:icon(it.cat,it.big),title:it.name,zIndexOffset:-100}).bindTooltip(`${CATS[it.cat].ic} ${esc(it.name)}<br><small>${CATS[it.cat].t} · ${fmtD(it.d)} dari ${esc(s.name)} · sumber ${it.src}</small>`,{className:'mp-tip',direction:'top'});mk.addTo(P.layer);}
+ items.sort((a,b)=>a.d-b.d);const sk=nk2(s.name);near.sort((a,b)=>(nk2(b.stores).includes(sk)-nk2(a.stores).includes(sk))||((b.ck===sc)-(a.ck===sc))||a.name.localeCompare(b.name));
+ P.last={s,ll,items,near,err:P.prog.errs.length&&P.prog.done>=P.prog.total&&!osmItems.length?P.prog.errs.join(' · '):''};
+ /* gambar ulang lapisan titik (lingkaran radius dipertahankan) */
+ P.layer.eachLayer(l=>{if(!(l instanceof L.Circle))P.layer.removeLayer(l);});
+ const shown=items.filter(it=>P.cats[it.cat]),many=shown.length>250,rend=many?(P.canvas||(P.canvas=L.canvas({padding:0.3}))):null;
+ for(const it of shown){const tip=`${CATS[it.cat].ic} ${esc(it.name)}<br><small>${CATS[it.cat].t} · ${fmtD(it.d)} dari ${esc(s.name)} · sumber ${it.src}</small>`;
+  const mk=many&&!it.big?L.circleMarker(it.ll,{renderer:rend,radius:5,color:'#fff',weight:1,fillColor:CATS[it.cat].c,fillOpacity:.95}):L.marker(it.ll,{icon:icon(it.cat,it.big),title:it.name,zIndexOffset:-100});
+  mk.bindTooltip(tip,{className:'mp-tip',direction:'top'}).addTo(P.layer);}
  if(P.cats.sablon&&near.length){const byCity=new Map();for(const m of near){if(!m.ll||km(ll,m.ll)>80)continue;const k=m.ck;if(!byCity.has(k))byCity.set(k,{ll:m.ll,n:0});byCity.get(k).n++;}
   for(const [k,v] of byCity)L.marker(v.ll,{icon:L.divIcon({className:'poi-pin',iconSize:[44,44],iconAnchor:[22,22],html:`<div class="poi-bub" style="--c:${CATS.sablon.c}"><b>${v.n}</b><small>member</small></div>`}),zIndexOffset:-300}).bindTooltip(`🎨 ${v.n} usaha sablon/konveksi Member di ${esc(k)}<br><small>titik pusat kota (perkiraan) — buka daftar di panel untuk menaruh titik tepatnya</small>`,{className:'mp-tip',direction:'top'}).addTo(P.layer);}
- M.map.fitBounds(L.latLng(ll).toBounds(r*2.2),{animate:true});
  paint();}
 function paint(o={}){const box=P.el;if(!box)return;const M=window.MAP103,list=M.list||[],s=storeOf();
  const stSel=el('select',{'aria-label':'Toko'},...list.map(x=>el('option',{value:x.key,selected:x.key===P.store?'':null},x.name)));stSel.onchange=()=>{P.store=stSel.value;run();};
- const rSel=el('select',{'aria-label':'Radius'},...[500,1000,2000,3000,5000].map(v=>el('option',{value:v,selected:v===P.radius?'':null},'Radius '+(v<1000?v+' m':v/1000+' km'))));rSel.onchange=()=>{P.radius=+rSel.value;run();};
+ const rSel=el('select',{'aria-label':'Radius'},...[500,1000,2000,3000,5000,10000].map(v=>el('option',{value:v,selected:v===P.radius?'':null},'Radius '+(v<1000?v+' m':v/1000+' km'))));rSel.onchange=()=>{P.radius=+rSel.value;run();};
  const head=el('div',{class:'poi-h'},el('div',{class:'rowline',style:'justify-content:space-between'},el('b',{},'🏪 Sekitar toko'),el('button',{class:'btn sm',type:'button',onclick:close},'Tutup')),el('div',{class:'poi-sel'},stSel,rSel),
   el('div',{class:'poi-cats'},...Object.entries(CATS).map(([k,c])=>{const i=el('input',{type:'checkbox'});i.checked=!!P.cats[k];i.onchange=()=>{P.cats[k]=i.checked;run();};
    const n=P.last&&!o.loading?(k==='sablon'?P.last.items.filter(x=>x.cat===k).length+P.last.near.length:P.last.items.filter(x=>x.cat===k).length):'';return el('label',{class:'poi-cat',style:`--c:${c.c}`},i,c.ic+' '+c.t+(n!==''?' · '+n:''));})));
  if(o.loading){box.replaceChildren(head,el('p',{class:'sub'},'Memuat data sekitar '+(s?s.name:'')+'…'));return;}
+ const pg=P.prog||{done:1,total:1,errs:[]},status=pg.done<pg.total?el('p',{class:'sub poi-note poi-prog'},'Memuat bertahap… '+pg.done+'/'+pg.total+' kelompok data selesai'):pg.date?el('p',{class:'sub poi-note'},'Data OpenStreetMap per '+String(pg.date).slice(0,10)+' (diperbarui otomatis tiap minggu). ',el('a',{href:'#',onclick:e=>{e.preventDefault();P.refreshLive();}},'Muat ulang langsung')):el('p',{class:'sub poi-note'},'Data OpenStreetMap langsung. ',el('a',{href:'#',onclick:e=>{e.preventDefault();P.refreshLive();}},'Muat ulang'));
  const L0=P.last;if(!L0){box.replaceChildren(head);return;}
  const body=el('div',{class:'poi-list'});
- if(L0.err)body.append(el('p',{class:'note warn'},'Data OpenStreetMap belum bisa dimuat ('+L0.err+'). Data Member & titik Master tetap tampil. Coba lagi beberapa saat.'));
+ body.append(status);if(L0.err)body.append(el('p',{class:'note warn'},'Data OpenStreetMap belum bisa dimuat ('+L0.err+'). Data Member & titik Master tetap tampil. ',el('a',{href:'#',onclick:e=>{e.preventDefault();P.refreshLive();}},'Coba lagi')));else if(pg.errs&&pg.errs.length&&pg.done>=pg.total)body.append(el('p',{class:'note warn'},'Sebagian data belum termuat ('+pg.errs.join(' · ')+'). ',el('a',{href:'#',onclick:e=>{e.preventDefault();P.refreshLive();}},'Coba lagi')));
  if(P.mLoading)body.append(el('p',{class:'sub poi-note'},'Memuat data Member sablon/konveksi…'));if(P.mErr)body.append(el('p',{class:'note warn'},P.mErr));
  const shown=L0.items.filter(x=>P.cats[x.cat]);
  if(P.cats.komp){const big=shown.filter(x=>x.big);if(big.length)body.append(el('div',{class:'poi-gh'},'Kompetitor utama terdekat'),...big.slice(0,5).map(row));}
@@ -111,7 +139,7 @@ function paint(o={}){const box=P.el;if(!box)return;const M=window.MAP103,list=M.
   if(k==='sablon'&&L0.near.length){body.append(el('div',{class:'poi-gh'},`${c.ic} Member sablon/konveksi di ${L0.s.city.replace(/\s*\(.*\)/,'')} & sekitar (${L0.near.length})`),el('p',{class:'sub poi-note'},'Alamat Member belum tersedia dari Moka → titik di peta = pusat kota. '+(isMaster()?'Klik 📍 untuk menaruh titik tepat usaha tersebut.':'Master dapat menaruh titik tepatnya.')),
     ...L0.near.slice(0,P.moreNear?400:12).map(m=>el('div',{class:'poi-r'},el('span',{class:'poi-dot',style:'background:'+c.c}),el('div',{},el('b',{},m.name),el('small',{},(m.city||'kota belum diisi')+' · Member'+(m.stores?' · belanja di '+m.stores.toLowerCase().replace(/(^|[\s,])\S/g,c=>c.toUpperCase()):''))),isMaster()?el('button',{class:'btn sm',type:'button',title:'Taruh titik usaha ini di peta',onclick:()=>pinMember(m)},'📍'):'')),
     L0.near.length>12&&!P.moreNear?el('button',{class:'btn sm',type:'button',onclick:()=>{P.moreNear=true;paint();}},'Tampilkan semua '+L0.near.length):'');}
-  if(!arr.length){if(k!=='sablon'||!L0.near.length)body.append(el('div',{class:'poi-gh muted'},`${c.ic} ${c.t} · tidak ada data dalam radius`));continue;}
+  if(!arr.length){if(k!=='sablon'||!L0.near.length)body.append(el('div',{class:'poi-gh muted'},`${c.ic} ${c.t} · `+((P.prog&&P.prog.done<P.prog.total)?'memuat…':'tidak ada data dalam radius')));continue;}
   body.append(el('div',{class:'poi-gh'},`${c.ic} ${c.t} · ${arr.length}`),...arr.slice(0,40).map(row));}
  box.replaceChildren(head,body,el('div',{class:'rowline poi-foot'},isMaster()?el('button',{class:'btn sm',type:'button',onclick:addPoint},'➕ Tambah titik'):'',el('button',{class:'btn sm',type:'button',onclick:summary},'Ringkasan semua toko')),
   el('p',{class:'sub poi-note'},'Sumber: OpenStreetMap (komunitas — bisa belum lengkap di beberapa daerah), data Member, dan titik yang ditambahkan Master. Jarak = garis lurus dari toko.'));}
@@ -137,10 +165,10 @@ async function summary(){const M=window.MAP103,list=M.list||[];const {box}=opsMo
   el('div',{class:'tw'},el('table',{class:'poi-sum'},el('thead',{},el('tr',{},el('th',{},'Toko'),...Object.values(CATS).map(c=>el('th',{},c.ic+' '+c.t)))),tb)));
  const mem=await loadMembers().catch(()=>[]);
  for(const s of list){if(!box.isConnected)return;const tr=el('tr',{},el('td',{},s.name),...Object.keys(CATS).map(()=>el('td',{class:'num'},'…')));tb.append(tr);
-  let os=[];try{os=(await osm(s.ll,P.radius)).filter(x=>km(s.ll,x.ll)*1000<=P.radius*1.05);}catch(e){tr.cells[1].textContent='gagal';continue;}
+  let os=[];try{os=(await osm(s.ll,P.radius,s.key)).filter(x=>km(s.ll,x.ll)*1000<=P.radius*1.02);}catch(e){tr.cells[1].textContent='gagal';continue;}
   const sc=cityKey(s.city.replace(/\s*\(.*\)/,''));Object.keys(CATS).forEach((k,i)=>{let n=os.filter(x=>x.cat===k).length+manual().filter(x=>!x.member&&x.cat===k&&km(s.ll,[x.lat,x.lng])*1000<=P.radius).length;let extra='';
    if(k==='sablon'){n+=mem.filter(m=>m.exact&&km(s.ll,m.ll)*1000<=P.radius).length;extra=' ('+mem.filter(m=>!m.exact&&m.ck===sc).length+')';}tr.cells[i+1].textContent=n+extra;});
-  await new Promise(r=>setTimeout(r,900));}}
+  if(!P.sharedHit)await new Promise(r=>setTimeout(r,900));}}
 P.open=open;P.close=close;
 P.attach=(M)=>{P.layer=null;const host=M.poiSide;if(!host)return;host.classList.add('mp-poi');P.el=host;if(P.on){host.hidden=false;host.parentElement?.classList.add('poi-open');run();}};
 P.detach=()=>{P.layer=null;P.el=null;};

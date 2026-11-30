@@ -14,7 +14,7 @@ const AREA=[
  [/PALU/,['PALU','SULTENG'],'mus'],[/KENDARI/,['KENDARI','SULTRA'],'mus'],[/MANADO/,['MANADO','SULUT'],'kr'],[/SAMARINDA/,['SAMARINDA','KALTIM'],'mus']];
 function areaOf(name){const n=String(name||'').toUpperCase();const a=AREA.find(([rx])=>rx.test(n));return a?{tags:a[1],rel:a[2]}:{tags:[],rel:'mus'};}
 /* warna (nama sama dengan kosakata warna item) */
-const W={MERAH:'#d32f2f',PUTIH:'#f7f7f5',HITAM:'#161616',HIJAU:'#2e7d32','HIJAU BOTOL':'#1b4d2e',ARMY:'#4b5320',SAGE:'#9caf88',CREAM:'#efe3c8',MOCCA:'#8b6a4f',COKLAT:'#6d4c41',NAVY:'#1f2a44',MAROON:'#7b1e2b',KUNING:'#f2c230',GOLD:'#c9a227',UNGU:'#6a3d9a','BIRU':'#1e63c4',PINK:'#e88aa8',ABU:'#8b9099','BIRU MUDA':'#7fb3e0',ORANGE:'#ef7d22'};
+const W={MERAH:'#d32f2f',PUTIH:'#f7f7f5',HITAM:'#161616',HIJAU:'#2e7d32','HIJAU BOTOL':'#1b4d2e',ARMY:'#4b5320',SAGE:'#9caf88',CREAM:'#efe3c8',MOCCA:'#8b6a4f',COKLAT:'#6d4c41',NAVY:'#1f2a44',MAROON:'#7b1e2b',KUNING:'#f2c230',GOLD:'#c9a227',UNGU:'#6a3d9a','BIRU':'#1e63c4',PINK:'#e88aa8',ABU:'#8b9099','BIRU MUDA':'#7fb3e0',ORANGE:'#ef7d22',TOSCA:'#0f9b8e',KHAKI:'#b9a77a'};
 /* daftar acara. scope: 'all' = semua toko; atau tag area. w = warna (urut prioritas), why = alasan singkat, lead = hari persiapan stok */
 const NAT=[
  // 2026 (SKB 2026)
@@ -36,7 +36,40 @@ const YEARLY=[
  ['10-19','Hari Jadi Sulawesi Selatan',['SULSEL'],'hutdaerah'],['10-22','Hari Santri Nasional',['*'],'santri'],['10-28','Hari Sumpah Pemuda',['*'],'pemuda'],
  ['11-09','Hari Jadi Kota Makassar',['MAKASSAR'],'hutdaerah'],['11-17','Hari Jadi Gowa',['GOWA'],'hutdaerah'],['11-25','Hari Guru Nasional',['*'],'guru'],
  ['11-26','HUT Kabupaten Toraja Utara',['TORUT'],'hutdaerah'],['12-01','Musim wisata & Lovely December Toraja',['TORUT','TATOR'],'toraja'],['12-22','Hari Ibu',['*'],'ibu'],
- ['12-29','Hari Jadi Polewali Mandar',['POLMAN'],'hutdaerah']];
+ ['12-29','Hari Jadi Polewali Mandar',['POLMAN'],'hutdaerah'],
+ /* V105 · ulang tahun instansi (kaos jalan sehat, fun run, porseni & seragam panitia — warna mengikuti logo/seragam instansi) */
+ ['01-03','Hari Amal Bakti Kementerian Agama',['*'],'instansi',{w:['PUTIH','HIJAU'],why:'Jalan sehat & porseni ASN Kemenag, madrasah dan KUA.'}],
+ ['03-01','HUT Pemadam Kebakaran (Damkar)',['*'],'instansi',{w:['MERAH','ORANGE','NAVY'],why:'Kaos komunitas/peringatan Damkar.'}],
+ ['03-03','HUT Satpol PP',['*'],'instansi',{w:['NAVY','KHAKI','PUTIH'],why:'Kaos kegiatan & olahraga Satpol PP.'}],
+ ['03-17','Hari Perawat Nasional (HUT PPNI)',['*'],'instansi',{w:['PUTIH','BIRU MUDA','TOSCA'],why:'Kegiatan perawat di RS & puskesmas.'}],
+ ['04-09','HUT TNI Angkatan Udara',['*'],'instansi',{w:['BIRU','BIRU MUDA','PUTIH'],why:'Kaos olahraga & kegiatan Lanud.'}],
+ ['05-02','Hari Pendidikan Nasional',['*'],'instansi',{w:['PUTIH','NAVY'],why:'Upacara & lomba sekolah/kampus.'}],
+ ['05-20','Hari Kebangkitan Nasional',['*'],'instansi',{w:['MERAH','PUTIH'],why:'Upacara instansi & sekolah.'}],
+ ['06-24','Hari Bidan Nasional (HUT IBI)',['*'],'instansi',{w:['PINK','UNGU','PUTIH'],why:'Kegiatan bidan & organisasi IBI.'}],
+ ['07-01','Hari Bhayangkara (HUT Polri)',['*'],'instansi',{w:['HITAM','COKLAT','PUTIH'],why:'Fun run, lomba & kaos kegiatan Polres/Polsek.'}],
+ ['07-05','HUT Bank BNI',['*'],'instansi',{w:['ORANGE','TOSCA'],why:'Kaos fun run/kegiatan karyawan BNI.'}],
+ ['07-22','Hari Bhakti Adhyaksa (Kejaksaan)',['*'],'instansi',{w:['HIJAU','PUTIH'],why:'Kegiatan & olahraga Kejaksaan.'}],
+ ['07-23','Hari Anak Nasional',['*'],'instansi',{w:['KUNING','BIRU MUDA','PINK','ORANGE'],why:'Acara sekolah/PAUD & komunitas anak: warna cerah, ukuran anak.'}],
+ ['08-14','Hari Pramuka',['*'],'instansi',{w:['COKLAT','MOCCA','CREAM'],why:'Kegiatan Pramuka sekolah & kwartir.'}],
+ ['09-09','Hari Olahraga Nasional',['*'],'porseni',{w:['PUTIH','MERAH','BIRU','HITAM'],why:'Jalan sehat & porseni instansi/sekolah: pesanan kaos seragam dalam jumlah besar.'}],
+ ['09-10','HUT TNI Angkatan Laut',['*'],'instansi',{w:['NAVY','PUTIH'],why:'Kegiatan Lantamal/Lanal.'}],
+ ['09-17','HUT Palang Merah Indonesia (PMI)',['*'],'instansi',{w:['MERAH','PUTIH'],why:'Kegiatan PMI & donor darah, relawan.'}],
+ ['09-17','Hari Perhubungan Nasional',['*'],'instansi',{w:['NAVY','PUTIH','BIRU MUDA'],why:'Kegiatan Dishub, bandara & pelabuhan.'}],
+ ['09-27','Hari Bakti Postel (Pos Indonesia & Telkom)',['*'],'instansi',{w:['ORANGE','MERAH','PUTIH'],why:'Kegiatan karyawan Pos & Telkom.'}],
+ ['10-02','HUT Bank Mandiri',['*'],'instansi',{w:['NAVY','KUNING'],why:'Kaos fun run/kegiatan karyawan Mandiri.'}],
+ ['10-05','HUT TNI',['*'],'instansi',{w:['ARMY','HIJAU','HITAM'],why:'Kegiatan Kodim/Korem, lomba & jalan sehat.'}],
+ ['10-24','HUT Ikatan Dokter Indonesia (IDI)',['*'],'instansi',{w:['PUTIH','HIJAU'],why:'Kegiatan dokter & fakultas kedokteran.'}],
+ ['10-27','Hari Listrik Nasional (HUT PLN)',['*'],'instansi',{w:['BIRU','KUNING'],why:'Fun run & kegiatan karyawan PLN.'}],
+ ['11-12','Hari Kesehatan Nasional',['*'],'instansi',{w:['PUTIH','TOSCA','HIJAU'],why:'Jalan sehat Dinkes, RS & puskesmas.'}],
+ ['11-29','HUT KORPRI & porseni ASN',['*'],'porseni',{w:['BIRU','PUTIH'],why:'Porseni & jalan sehat ASN se-kabupaten/kota — pesanan kaos seragam besar; warna biru KORPRI.'}],
+ ['12-03','Hari Bakti Pekerjaan Umum',['*'],'instansi',{w:['KUNING','BIRU'],why:'Kegiatan Dinas PUPR & Balai.'}],
+ ['12-10','HUT Pertamina',['*'],'instansi',{w:['MERAH','BIRU','HIJAU'],why:'Kegiatan karyawan & mitra Pertamina.'}],
+ ['12-15','Hari Juang TNI AD (Hari Juang Kartika)',['*'],'instansi',{w:['ARMY','HIJAU'],why:'Kegiatan Kodam/Kodim.'}],
+ ['12-16','HUT Bank BRI',['*'],'instansi',{w:['BIRU','ORANGE'],why:'Kaos fun run/kegiatan karyawan BRI.'}],
+ /* porseni & class meeting (perkiraan — tanggal tiap sekolah/instansi bisa berbeda) */
+ ['06-08','Class meeting & porseni sekolah (perkiraan, akhir tahun ajaran)',['*'],'porseni',{w:['PUTIH','HITAM','MERAH','BIRU','KUNING'],why:'Selesai ujian kenaikan kelas: kaos kelas/tim warna cerah + putih/hitam untuk sablon.'}],
+ ['12-07','Class meeting & porseni sekolah (perkiraan, akhir semester ganjil)',['*'],'porseni',{w:['PUTIH','HITAM','MERAH','BIRU','KUNING'],why:'Selesai ujian semester: kaos kelas/tim & lomba antarkelas.'}],
+ ['08-25','PKKMB / ospek mahasiswa baru (perkiraan)',['*'],'sekolah',{w:['PUTIH','HITAM'],why:'Kaos polos putih/hitam & kaos angkatan kampus.'}]];
 /* aturan warna per jenis acara; rel = relevansi per mayoritas warga (mus/kr/mix) */
 const RULE={
  natal:{w:['MERAH','PUTIH','HIJAU BOTOL','HITAM'],why:'Ibadah & kumpul keluarga Natal; merah-hijau-putih tema Natal, hitam untuk ibadah malam.',lead:30,rel:{kr:3,mix:2,mus:1}},
@@ -64,21 +97,28 @@ const RULE={
  sekolah:{w:['PUTIH','HITAM','NAVY'],why:'Tahun ajaran baru & masa orientasi: kaos putih/hitam polos untuk MPLS/ospek & olahraga.',lead:21,rel:{mus:2,mix:2,kr:2}},
  santri:{w:['PUTIH','HIJAU','HITAM'],why:'Apel & kegiatan pesantren: putih dan hijau.',lead:14,rel:{mus:2,mix:1,kr:1}},
  pemuda:{w:['MERAH','PUTIH','HITAM'],why:'Upacara & kegiatan organisasi pemuda/kampus.',lead:10,rel:{mus:1,mix:1,kr:1}},
- guru:{w:['PUTIH','NAVY'],why:'Acara sekolah & PGRI.',lead:7,rel:{mus:1,mix:1,kr:1}},
+ guru:{w:['PUTIH','NAVY','MERAH'],why:'Hari Guru & HUT PGRI: upacara, lomba & porseni guru (kaos seragam PGRI/sekolah).',lead:21,rel:{mus:2,mix:2,kr:2}},
  toraja:{w:['HITAM','MERAH','PUTIH'],why:'Desember ramai wisata & pulang kampung; hitam juga dipakai di upacara adat (Rambu Solo\').',lead:21,rel:{mus:2,mix:2,kr:3}},
- ibu:{w:['PINK','MAROON','PUTIH'],why:'Hadiah & acara keluarga.',lead:7,rel:{mus:1,mix:1,kr:1}}};
+ ibu:{w:['PINK','MAROON','PUTIH'],why:'Hadiah & acara keluarga.',lead:7,rel:{mus:1,mix:1,kr:1}},
+ instansi:{w:['PUTIH','HITAM'],why:'Kaos kegiatan instansi (jalan sehat, fun run, panitia).',lead:21,rel:{mus:2,mix:2,kr:2}},
+ porseni:{w:['PUTIH','HITAM','MERAH','BIRU'],why:'Porseni: pesanan kaos seragam tim dalam jumlah besar.',lead:28,rel:{mus:3,mix:3,kr:3}},
+ custom:{w:['PUTIH','HITAM'],why:'',lead:14,rel:{mus:2,mix:2,kr:2}}};
 const pad=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 function todayW(){const d=new Date(Date.now()+8*3600e3);return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()));}
 const asD=s=>new Date(s+'T00:00:00Z'),days=(a,b)=>Math.round((b-a)/864e5);
 const LBL=['Min','Sen','Sel','Rab','Kam','Jum','Sab'],MON=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const fmt=d=>LBL[d.getUTCDay()]+', '+d.getUTCDate()+' '+MON[d.getUTCMonth()]+' '+d.getUTCFullYear();
+const EKEY='events_v105';
+function customs(){try{const v=JSON.parse(S.settings?.[EKEY]||'[]');return Array.isArray(v)?v:[];}catch{return [];}}
+const ruleOf=e=>{const r={...(RULE[e.kind]||RULE.custom)};for(const [k,v] of Object.entries(e.rule||{}))if(v!==undefined)r[k]=v;return r;};
 function events(from,n){const to=new Date(from.getTime()+n*864e5),out=[];
+ for(const c of customs()){const yrs=c.yearly?[from.getUTCFullYear(),from.getUTCFullYear()+1]:[null];for(const y of yrs){const x=asD(y?y+c.date.slice(4):c.date);if(x>=from&&x<=to)out.push({date:x,title:c.title,kind:c.kind||'custom',tags:c.stores&&c.stores.length?['#']:['*'],storeKeys:c.stores||[],rule:{w:c.colors&&c.colors.length?c.colors:undefined,why:c.note||undefined,lead:c.lead!=null?+c.lead:undefined},custom:c});}}
  for(const [d,t,k] of NAT){const x=asD(d);if(x>=from&&x<=to)out.push({date:x,title:t,kind:k,tags:RULE[k].tags||['*'],nat:true});}
- for(let y=from.getUTCFullYear();y<=to.getUTCFullYear();y++)for(const [md,t,tg,k] of YEARLY){const x=asD(y+'-'+md);if(x>=from&&x<=to)out.push({date:x,title:t,kind:k,tags:tg,nat:false});}
+ for(let y=from.getUTCFullYear();y<=to.getUTCFullYear();y++)for(const [md,t,tg,k,ov] of YEARLY){const x=asD(y+'-'+md);if(x>=from&&x<=to)out.push({date:x,title:t,kind:k,tags:tg,nat:false,rule:ov});}
  /* gabungkan acara yang berurutan & sejenis (mis. cuti bersama + hari H) */
- out.sort((a,b)=>a.date-b.date);const merged=[];for(const e of out){const p=merged[merged.length-1];if(p&&RULE[p.kind]===RULE[e.kind]&&days(p.end||p.date,e.date)<=1&&p.tags.join()===e.tags.join()){p.end=e.date;p.title=p.title.includes(e.title)?p.title:(e.kind===p.kind&&/Cuti bersama/.test(p.title)?e.title+' (+ cuti bersama)':p.title);continue;}merged.push({...e});} return merged;}
-function storesFor(e,list){return list.filter(s=>{const a=areaOf(s.name);return e.tags.includes('*')||e.tags.some(t=>a.tags.includes(t));});}
-function relevance(e,stores){const r=RULE[e.kind];if(!stores.length)return 0;return Math.max(...stores.map(s=>r.rel[areaOf(s.name).rel]||1));}
+ out.sort((a,b)=>a.date-b.date);const merged=[];for(const e of out){const p=merged[merged.length-1];if(p&&!p.rule&&!e.rule&&RULE[p.kind]===RULE[e.kind]&&days(p.end||p.date,e.date)<=1&&p.tags.join()===e.tags.join()){p.end=e.date;p.title=p.title.includes(e.title)?p.title:(e.kind===p.kind&&/Cuti bersama/.test(p.title)?e.title+' (+ cuti bersama)':p.title);continue;}merged.push({...e});} return merged;}
+function storesFor(e,list){if(e.storeKeys&&e.storeKeys.length)return list.filter(s=>e.storeKeys.includes(s.key));return list.filter(s=>{const a=areaOf(s.name);return e.tags.includes('*')||e.tags.some(t=>a.tags.includes(t));});}
+function relevance(e,stores){const r=ruleOf(e);if(!stores.length)return 0;return Math.max(...stores.map(s=>r.rel[areaOf(s.name).rel]||1));}
 const REL_T=['','Rendah','Sedang','Tinggi'];
 /* data penjualan: pangsa warna bulan acara tahun lalu vs setahun penuh tahun lalu */
 async function colorData(e,stores){if(typeof productRollup!=='function'||typeof colorRowsFromProducts!=='function')return null;
@@ -91,28 +131,48 @@ async function colorData(e,stores){if(typeof productRollup!=='function'||typeof 
  H.cache.set(key,pr);return pr;}
 function hex(name){try{if(typeof colorHex==='function'){const h=colorHex(name);if(h)return h;}}catch(e){}const k=String(name).toUpperCase();return W[k]||W[Object.keys(W).find(x=>k.includes(x))]||'#bbb';}
 const sw=(name,extra)=>el('span',{class:'hd-sw'},el('i',{style:'background:'+hex(name)}),name.charAt(0)+name.slice(1).toLowerCase(),extra||'');
-function card(e,list){const st=storesFor(e,list),rel=relevance(e,st),r=RULE[e.kind],t0=todayW(),dd=days(t0,e.date),prep=new Date(e.date.getTime()-r.lead*864e5),prepLate=r.lead&&days(t0,prep)<0;
+function card(e,list){const st=storesFor(e,list),rel=relevance(e,st),r=ruleOf(e),t0=todayW(),dd=days(t0,e.date),prep=new Date(e.date.getTime()-r.lead*864e5),prepLate=r.lead&&days(t0,prep)<0;
  const data=el('div',{class:'hd-data'},el('small',{class:'sub'},'Memuat data penjualan tahun lalu…'));
  const c=el('div',{class:'hd-card rel'+rel},
   el('div',{class:'hd-date'},el('b',{},String(e.date.getUTCDate())),el('span',{},MON[e.date.getUTCMonth()]+' '+String(e.date.getUTCFullYear()).slice(2)),el('small',{},dd===0?'hari ini':dd>0?dd+' hari lagi':'')),
   el('div',{class:'hd-body'},
-   el('div',{class:'hd-t'},el('b',{},e.title),el('span',{class:'hd-rel'},'Relevansi '+REL_T[rel]),e.nat?el('span',{class:'hd-tag'},'Libur nasional / cuti bersama'):'' ),
+   el('div',{class:'hd-t'},el('b',{},e.title),el('span',{class:'hd-rel'},'Relevansi '+REL_T[rel]),e.nat?el('span',{class:'hd-tag'},'Libur nasional / cuti bersama'):'',e.kind==='instansi'?el('span',{class:'hd-tag'},'HUT instansi'):'',e.kind==='porseni'?el('span',{class:'hd-tag hd-por'},'Porseni'):'',e.custom?el('span',{class:'hd-tag hd-cus'},'Tambahan Master'):'',e.custom&&isM()?el('button',{class:'btn sm hd-ed',type:'button',onclick:()=>eventForm(e.custom)},'Edit'):''),
    el('small',{class:'sub'},fmt(e.date)+(e.end?' – '+fmt(e.end):'')+' · '+(e.tags.includes('*')?'semua toko':st.map(s=>s.name).join(', ')||'—')),
    r.lead?el('small',{class:'hd-prep'+(prepLate?' late':'')},'Siapkan stok mulai '+fmt(prep)+(prepLate?' (sudah lewat — prioritaskan kirim)':'')):'',
-   el('div',{class:'hd-cols'},el('div',{},el('div',{class:'hd-h'},'Warna yang dibutuhkan (kebiasaan acara)'),el('div',{class:'hd-sws'},...r.w.map(x=>sw(x))),el('small',{class:'sub'},r.why)),data)));
+   el('div',{class:'hd-cols'},el('div',{},el('div',{class:'hd-h'},'Warna yang dibutuhkan (kebiasaan acara)'),el('div',{class:'hd-sws'},...r.w.map(x=>sw(x))),r.why?el('small',{class:'sub'},r.why):''),data)));
  colorData(e,st).then(d=>{if(!d){data.replaceChildren(el('small',{class:'sub'},'Data penjualan per warna belum tersedia untuk toko ini.'));return;}if(d.err){data.replaceChildren(el('small',{class:'sub'},'Data penjualan belum terbaca: '+d.err));return;}
   if(!d.rows.length){data.replaceChildren(el('div',{class:'hd-h'},'Data penjualan '+MON[d.m1-1]+(d.m1!==d.m?'–'+MON[d.m-1]:'')+' '+d.y),el('small',{class:'sub'},'Belum ada penjualan tercatat pada periode itu.'));return;}
   data.replaceChildren(el('div',{class:'hd-h'},'Terlaris di area ini · '+MON[d.m1-1]+(d.m1!==d.m?'–'+MON[d.m-1]:'')+' '+d.y),el('div',{class:'hd-sws'},...d.rows.slice(0,6).map(x=>sw(x.k,el('em',{class:x.lift>=1.15?'up':x.lift&&x.lift<=0.87?'down':''},' '+Math.round(x.share*100)+'%'+(x.lift?(x.lift>=1.15?' ▲':x.lift<=0.87?' ▼':''):''))))),
    el('small',{class:'sub'},'% = pangsa qty warna pada periode itu. ▲/▼ = lebih tinggi/rendah dari rata-rata setahun → indikasi kebutuhan khusus acara.'));});
  return c;}
 function render(host,list){const sel=el('select',{'aria-label':'Toko'},el('option',{value:''},'Semua toko'),...list.map(s=>el('option',{value:s.key,selected:s.key===H.store?'':null},s.name))),rng=el('select',{'aria-label':'Rentang'},...[[60,'60 hari ke depan'],[120,'4 bulan ke depan'],[365,'12 bulan ke depan']].map(([v,t])=>el('option',{value:v,selected:v===H.days?'':null},t)));
+ const kindSel=el('select',{'aria-label':'Jenis acara'},...[['','Semua jenis acara'],['libur','Libur nasional & keagamaan'],['daerah','Hari jadi daerah'],['instansi','HUT instansi'],['porseni','Porseni & sekolah'],['custom','Tambahan Master']].map(([v,t])=>el('option',{value:v,selected:v===(H.kind||'')?'':null},t)));kindSel.onchange=()=>{H.kind=kindSel.value;render(host,list);};
  const minRel=el('select',{'aria-label':'Relevansi'},...[[1,'Semua relevansi'],[2,'Sedang & tinggi'],[3,'Tinggi saja']].map(([v,t])=>el('option',{value:v,selected:v===(H.minRel||1)?'':null},t)));
  sel.onchange=()=>{H.store=sel.value;render(host,list);};rng.onchange=()=>{H.days=+rng.value;render(host,list);};minRel.onchange=()=>{H.minRel=+minRel.value;render(host,list);};
- const scope=H.store?list.filter(s=>s.key===H.store):list,ev=events(todayW(),H.days).filter(e=>storesFor(e,scope).length).filter(e=>relevance(e,storesFor(e,scope))>=(H.minRel||1));
+ const scope=H.store?list.filter(s=>s.key===H.store):list,ev=events(todayW(),H.days).filter(e=>storesFor(e,scope).length).filter(e=>relevance(e,storesFor(e,scope))>=(H.minRel||1)).filter(e=>!H.kind||kindOf(e)===H.kind);
  const bodyEl=el('div',{class:'hd-list'});let shown=0;for(const e of ev){if(shown>=(H.more?200:12))break;bodyEl.append(card(e,scope));shown++;}
  host.replaceChildren(el('div',{class:'hd-head'},el('div',{},el('h2',{},'📅 Hari besar di area toko & estimasi warna'),el('p',{class:'sub'},'Daftar bergerak otomatis mengikuti tanggal hari ini (WITA). Libur nasional sesuai SKB 3 Menteri 2026 & 2027; hari jadi daerah berulang tiap tahun. Tanggal hari besar Islam dapat bergeser sesuai sidang isbat Kemenag.')),
-   el('div',{class:'hd-f'},sel,rng,minRel)),ev.length?bodyEl:el('p',{class:'sub'},'Tidak ada hari besar pada rentang ini.'),ev.length>shown?el('button',{class:'btn sm',type:'button',onclick:()=>{H.more=true;render(host,list);}},'Tampilkan semua '+ev.length):'');}
-H.mount=(page,list)=>{if(!page)return;let host=page.querySelector('#hd-v104');if(!host){host=el('section',{id:'hd-v104',class:'card hd-v104'});const note=page.querySelector('.mp-note');(note?note.after(host):page.append(host));}render(host,list);};
+   el('div',{class:'hd-f'},sel,rng,kindSel,minRel,isM()?el('button',{class:'btn sm pri',type:'button',onclick:()=>eventForm()},'＋ Tambah acara'):'')),ev.length?bodyEl:el('p',{class:'sub'},'Tidak ada hari besar pada rentang ini.'),ev.length>shown?el('button',{class:'btn sm',type:'button',onclick:()=>{H.more=true;render(host,list);}},'Tampilkan semua '+ev.length):'');}
+function kindOf(e){if(e.custom)return 'custom';if(e.kind==='instansi')return 'instansi';if(e.kind==='porseni'||e.kind==='sekolah'||e.kind==='guru'||e.kind==='santri')return 'porseni';if(/^hut/.test(e.kind)||e.kind==='toraja')return 'daerah';return 'libur';}
+const isM=()=>typeof MASTER!=='undefined'&&MASTER.verified;
+/* acara tambahan (Master): HUT instansi lokal, porseni, event kampus, festival, dll. Disimpan di app_settings events_v105 */
+function eventForm(row){if(!isM()){toast('Masuk sebagai Master untuk menambah acara.');return;}const list=(window.MAP103&&MAP103.list)||[],editing=!!row;row=row||{};
+ const {box,modal}=opsModal(editing?'Ubah acara':'Tambah acara / HUT instansi / porseni');
+ const t=el('input',{type:'text',value:row.title||'',maxlength:120,placeholder:'mis. Porseni KORPRI Kota Palu / HUT Universitas Hasanuddin'}),d=el('input',{type:'date',value:row.date||''}),yr=el('input',{type:'checkbox'});yr.checked=!!row.yearly;
+ const kind=el('select',{},...[['instansi','HUT instansi / perusahaan'],['porseni','Porseni / class meeting / lomba'],['sekolah','Sekolah & kampus'],['hutdaerah','Acara daerah / festival'],['custom','Lainnya']].map(([v,x])=>el('option',{value:v,selected:(row.kind||'instansi')===v?'':null},x)));
+ const stBox=el('div',{class:'hd-stores'},...list.map(s=>{const c=el('input',{type:'checkbox',value:s.key});c.checked=(row.stores||[]).includes(s.key);return el('label',{},c,' '+s.name);}));
+ const cols=el('div',{class:'hd-sws'},...Object.keys(W).map(k=>{const c=el('input',{type:'checkbox',value:k});c.checked=(row.colors||[]).includes(k);return el('label',{class:'hd-sw hd-pick'},c,el('i',{style:'background:'+W[k]}),k.charAt(0)+k.slice(1).toLowerCase());}));
+ const lead=el('input',{type:'number',min:0,max:120,value:row.lead!=null?row.lead:21,style:'width:90px'}),note=el('input',{type:'text',value:row.note||'',maxlength:200,placeholder:'mis. ± 400 pcs kaos panitia, logo sablon depan'}),err=el('p',{class:'note warn',hidden:''});
+ box.append(el('label',{class:'fld'},'Nama acara *',t),el('div',{class:'grid g2'},el('label',{class:'fld'},'Tanggal *',d),el('label',{class:'fld'},'Jenis',kind)),el('label',{class:'rowline',style:'gap:6px'},yr,' Berulang tiap tahun (ulang tahun instansi, dll.)'),
+  el('div',{class:'fld'},el('span',{},'Toko yang terdampak (kosongkan = semua toko)'),stBox),el('div',{class:'fld'},el('span',{},'Warna yang dibutuhkan'),cols),
+  el('div',{class:'grid g2'},el('label',{class:'fld'},'Siapkan stok (hari sebelum)',lead),el('label',{class:'fld'},'Catatan',note)),err,
+  el('div',{class:'rowline',style:'justify-content:space-between;margin-top:12px'},editing?el('button',{class:'btn',type:'button',onclick:async()=>{if(!confirm('Hapus acara '+row.title+'?'))return;try{await saveCustoms(customs().filter(x=>x.id!==row.id));modal.remove();refreshAll();}catch(e){err.hidden=false;err.textContent=e.message;}}},'Hapus'):el('span'),
+   el('button',{class:'btn pri',type:'button',onclick:async()=>{if(!t.value.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(d.value)){err.hidden=false;err.textContent='Nama acara dan tanggal wajib diisi.';return;}
+    const rec={id:row.id||Date.now(),title:t.value.trim(),date:d.value,yearly:yr.checked,kind:kind.value,stores:[...stBox.querySelectorAll('input:checked')].map(x=>x.value),colors:[...cols.querySelectorAll('input:checked')].map(x=>x.value),lead:Math.max(0,Math.min(120,+lead.value||0)),note:note.value.trim()};
+    try{await saveCustoms(editing?customs().map(x=>x.id===row.id?rec:x):[...customs(),rec]);modal.remove();toast('Acara disimpan.');refreshAll();}catch(e){err.hidden=false;err.textContent=e.message;}}},editing?'Simpan perubahan':'Tambah acara')));}
+async function saveCustoms(v){const value=JSON.stringify(v);await DB.write('app_settings',[{key:EKEY,value}],'key');S.settings[EKEY]=value;}
+function refreshAll(){if(H.host&&H.list)render(H.host,H.list);}
+H.mount=(page,list)=>{if(!page)return;let host=page.querySelector('#hd-v104');if(!host){host=el('section',{id:'hd-v104',class:'card hd-v104'});const note=page.querySelector('.mp-note');(note?note.after(host):page.append(host));}H.host=host;H.list=list;render(host,list);};
 H.events=events;
 document.head.append(el('style',{id:'holiday-v104'},`.hd-v104{margin-top:14px;padding:16px}.hd-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}.hd-head h2{margin:0;font-size:17px}.hd-head p{margin:4px 0 0;font-size:12px;max-width:760px}
 .hd-f{display:flex;gap:6px;flex-wrap:wrap}.hd-list{display:grid;gap:8px}
@@ -122,6 +182,6 @@ document.head.append(el('style',{id:'holiday-v104'},`.hd-v104{margin-top:14px;pa
 .hd-prep{display:block;font-size:11.5px;color:#0f766e;margin-top:2px}.hd-prep.late{color:#b45309}
 .hd-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}.hd-h{font-size:11px;font-weight:700;color:var(--ink-2);margin-bottom:4px}.hd-sws{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:3px}
 .hd-sw{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;border:1px solid var(--ring);border-radius:999px;padding:2px 8px 2px 3px;background:var(--surface)}.hd-sw i{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.25)}.hd-sw em{font-style:normal;color:var(--ink-2)}.hd-sw em.up{color:#15803d;font-weight:700}.hd-sw em.down{color:#b91c1c}
-.hd-data small,.hd-cols small{font-size:11px}
+.hd-data small,.hd-cols small{font-size:11px}.hd-por{background:#ede9fe!important;color:#5b21b6}.hd-cus{background:#dcfce7!important;color:#166534}.hd-ed{margin-left:auto}.hd-stores{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px;max-height:160px;overflow:auto;font-size:12px;border:1px solid var(--ring);border-radius:10px;padding:6px}.hd-pick{cursor:pointer}.hd-pick input{margin:0}
 @media(max-width:760px){.hd-cols{grid-template-columns:1fr}.hd-card{grid-template-columns:52px 1fr}}`));
 })();
