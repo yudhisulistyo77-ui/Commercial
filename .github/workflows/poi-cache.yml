@@ -1,7 +1,9 @@
 name: Peta Toko - data sekitar toko
 
-# V105: membangun poi-cache-v105.json (data OpenStreetMap radius 10 km di sekitar setiap toko)
-# supaya menu Peta Toko → "Sekitar toko" tampil seketika. Berjalan tiap Senin pagi & bisa dijalankan manual
+# V105/V106: membangun
+#  - poi-cache-v105.json : data OpenStreetMap radius 10 km di sekitar setiap toko + rute jalan antar toko & bandara→toko
+#  - holidays-v106.json  : daftar hari besar terbaru (libur nasional, cuti bersama, hari peringatan) 3 tahun ke depan
+# supaya menu Peta Toko tampil seketika. Berjalan tiap Senin pagi & bisa dijalankan manual
 # (mis. setelah menambah toko atau menggeser titik toko). Supabase hanya dibaca (titik & daftar toko).
 
 on:
@@ -35,14 +37,17 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           POI_ONLY: ${{ github.event.inputs.only }}
+        continue-on-error: true
         run: python3 poi_cache_v105.py
+      - name: Perbarui hari besar
+        continue-on-error: true
+        run: python3 holidays_v106.py
       - name: Simpan ke repo
         run: |
-          if git diff --quiet -- poi-cache-v105.json 2>/dev/null && git ls-files --error-unmatch poi-cache-v105.json >/dev/null 2>&1; then
-            echo "Tidak ada perubahan data."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add poi-cache-v105.json
-          git commit -m "Peta Toko: perbarui data sekitar toko"
+          for f in poi-cache-v105.json holidays-v106.json; do [ -f "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then echo "Tidak ada perubahan data."; exit 0; fi
+          git commit -m "Peta Toko: perbarui data sekitar toko, rute & hari besar"
           git pull --rebase --autostash
           git push
