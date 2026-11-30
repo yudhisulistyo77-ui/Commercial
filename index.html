@@ -680,6 +680,7 @@ nav{padding:12px 10px;gap:3px}nav button{min-height:40px;border-radius:10px;tran
 <style>.item-pager{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:flex-end;margin:10px 0}.item-pager>span:first-child{margin-right:auto}.item-pager .btn{flex-shrink:0}</style>
 <style>
 .price-filters-v24{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.price-program-grid-v24{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:14px 0}.price-program-grid-v24 strong{display:block}.price-tw-v24{max-width:100%;overflow:auto}.price-table-v24{width:100%;min-width:850px}.price-table-v24 th,.price-table-v24 td{white-space:normal;min-width:135px;vertical-align:top}.price-table-v24 th:nth-child(2),.price-table-v24 td:nth-child(2){min-width:200px}.price-table-v24 th:first-child,.price-table-v24 td:first-child{min-width:100px}.price-table-v24 th,.price-table-v24 td{padding:10px 12px;font-size:12px}.price-money-v24{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.price-filters-v24 .msd,.price-filters-v24 .msd-btn{width:100%}.price-filters-v24 input[type=search]{width:100%;min-height:38px;padding:8px 12px;border:1px solid var(--ring);border-radius:10px;background:var(--surface);color:var(--ink)}.price-profile-v24{padding:16px 0;border-bottom:1px solid var(--ring)}.price-table-v24 tfoot{position:static}.price-table-v24 tfoot td{font-size:12px;color:var(--ink-2)}
+.price-diff-v103{display:inline-block;margin-top:4px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(214,158,46,.18);color:#975a16}[data-theme="dark"] .price-diff-v103{color:#f6e05e}.price-only-v103{display:inline-flex;gap:8px;align-items:center;margin:4px 0 8px;font-size:13px;cursor:pointer}.price-city-v103 b{font-size:13px}
 </style><style>.price-catalog-title-v26{display:flex;justify-content:space-between;gap:20px;align-items:center;border-left:5px solid #ffb547;padding:10px 16px;margin:18px 0}.price-catalog-title-v26 h2{font-size:26px;margin:0 0 4px}.price-catalog-v26 th{background:#ffb547!important;color:#171b22!important;border:1px solid var(--ring)}.price-catalog-v26 td{background:color-mix(in srgb,var(--surface) 90%,#94a3b8 10%);border:1px solid var(--ring)}.price-catalog-v26 td:nth-child(2){background:color-mix(in srgb,var(--surface) 75%,#ffb547 25%)}.price-catalog-v26 .price-table-v24{min-width:1000px}</style>
 <style>.member-filters-v27{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:14px 0}.member-filters-v27 .msd,.member-filters-v27 .msd-btn,.member-filters-v27 input,.member-filters-v27 select{width:100%;min-width:0}.member-coverage-v27{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:12px 0}.member-tw-v27{max-width:100%;overflow:auto}.member-tw-v27 table{min-width:720px;width:100%}.member-tw-v27 th,.member-tw-v27 td{padding:11px 12px;white-space:normal;min-width:110px}.member-tw-v27 th:first-child,.member-tw-v27 td:first-child{min-width:210px;overflow-wrap:anywhere}.member-tw-v27 tfoot{font-weight:700;position:static;background:var(--surface)}.member-bars-v27{display:grid;gap:13px;padding:15px 0}.member-track-v27{height:10px;border-radius:20px;background:var(--ring);overflow:hidden;margin-top:5px}.member-track-v27>div{height:100%;border-radius:20px;background:#6174ee}</style>
 <style>.member-filters-v27 input,.member-filters-v27 select{min-height:38px;padding:8px 10px;border:1px solid var(--ring);border-radius:10px;background:var(--surface);color:var(--ink)}.member-method-v27{margin:10px 0;padding:8px 12px;border:1px solid var(--ring);border-radius:10px;background:var(--surface)}.member-method-v27 summary{font-size:12px;cursor:pointer;color:var(--ink-2)}</style>
@@ -855,7 +856,7 @@ html[data-number-mode="full"] .member-ranking-v29 table{min-width:1560px!importa
     <section class="page" id="p-h2h"></section>
     <section class="page" id="p-program"></section>
     <section class="page" id="p-bazar"></section>
-    <section class="page" id="p-pica"></section><section class="page" id="p-office"></section>
+    <section class="page" id="p-pica"></section><section class="page" id="p-peta"></section><section class="page" id="p-office"></section>
     <section class="page" id="p-trx"></section>
     <section class="page" id="p-kpi"></section>
     <section class="page" id="p-datatrack"></section>
@@ -1237,6 +1238,7 @@ const ICONS = {
   mkt:'<path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
   brand:'<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7L12 3Z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
   top:'<path d="M7 4h10v4a5 5 0 0 1-10 0V4Zm-3 1h3v2a2 2 0 0 1-3-2Zm16 0h-3v2a2 2 0 0 0 3-2ZM12 13v4m-4 3h8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
   pica:'<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   upload:'<path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   set:'<path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 2 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.4-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.4l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20 11a2 2 0 1 1 0 4Z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/>',
@@ -1250,7 +1252,7 @@ const PAGES = [
   {id:'dash',  t:'Dashboard',       ic:'dash'},
   {id:'office', t:'Kantor Virtual', ic:'pica'},
   {id:'pdca',  t:'Plan Do Check Action', ic:'pdca'},
-  {id:'pica',  t:'PICA / MOM',      ic:'pica'},
+  {id:'peta',  t:'Peta Toko',       ic:'map'},  // V103: menggantikan PICA / MOM di menu (data PICA tetap tersimpan)
   {g:'Analisis'},
   {id:'h2h',   t:'SSSG',       ic:'h2h'},
   {id:'program', t:'Program Sales',  ic:'program'},
@@ -1317,7 +1319,7 @@ function buildNav(){
    ("tahun berjalan" UNTUK HALAMAN SELAIN H2H), dipakai oleh seluruh fungsi agregasi lama tanpa
    perubahan. Memilih >1 tahun menambah kartu perbandingan tambahan di dash/sales (lihat
    multiYearCompare()) tanpa mengubah logika agregasi satu-tahun yang sudah ada. */
-const FILTER_VISIBILITY={office:[],stock:[],masterinput:[], review:['brand','spv','store'],links:[],schedule:[],tasks:[],
+const FILTER_VISIBILITY={peta:[],office:[],stock:[],masterinput:[], review:['brand','spv','store'],links:[],schedule:[],tasks:[],
   dash:['year','month','range','brand','spv','store'], sales:['year','month','range','brand','spv','store'],
   trx:['year','month','range','brand','spv','store'], mkt:['year','month','range','brand','spv','store'],
   brand:['year','month','range','spv','store'],
@@ -2201,6 +2203,7 @@ function render(){
   if(S.page==='bazar'){renderBazar();return;}
   if(S.page==='stock'){renderStock();return;}
   if(S.page==='office'){if(window.OFFICE96)OFFICE96.show();return;}
+  if(S.page==='peta'){if(window.MAP103)MAP103.show();return;}
   if(['links','schedule','tasks','review'].includes(S.page)){({review:renderReview,links:renderLinks,schedule:()=>renderOps('schedule'),tasks:()=>renderOps('task')})[S.page]();renderMappingNotice();return;}
   if(!S.ready){ document.querySelectorAll('.page').forEach(p=>{ if(p.id!=='p-set') p.innerHTML=''; });
     const t=$('#p-'+S.page); if(S.page!=='set') t.append(el('div',{class:'empty'},el('b',{},'Data belum termuat'),'Periksa URL dan anon key di Pengaturan, lalu tekan Muat ulang.'));
@@ -7177,8 +7180,8 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 </script>
 
 <script src="price-list-v24.js?v=26"></script>
-<script src="price-list-catalog-v26.js?v=26"></script>
-<script src="price-list-ui-v24.js?v=26"></script>
+<script src="price-list-catalog-v26.js?v=103"></script>
+<script src="price-list-ui-v24.js?v=103"></script>
 <script src="member-v27.js?v=34"></script>
 <script src="member-ui-v27.js?v=37"></script>
 <script src="commercial-v28.js?v=86"></script>
@@ -7214,6 +7217,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="sssg-v86.js?v=86"></script>
 <script src="visit-plan-v86.js?v=87"></script>
 <script src="visit-v87.js?v=96"></script>
-<script src="office-v96.js?v=102"></script>
+<script src="office-v96.js?v=103"></script>
+<script src="map-v103.js?v=103"></script>
 </body>
 </html>
