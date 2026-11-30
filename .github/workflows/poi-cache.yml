@@ -1,0 +1,48 @@
+name: Peta Toko - data sekitar toko
+
+# V105: membangun poi-cache-v105.json (data OpenStreetMap radius 10 km di sekitar setiap toko)
+# supaya menu Peta Toko → "Sekitar toko" tampil seketika. Berjalan tiap Senin pagi & bisa dijalankan manual
+# (mis. setelah menambah toko atau menggeser titik toko). Supabase hanya dibaca (titik & daftar toko).
+
+on:
+  schedule:
+    - cron: "43 18 * * 0"   # Senin 02:43 WITA
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Nama toko saja (kosongkan = semua toko)"
+        required: false
+        default: ""
+
+concurrency:
+  group: poi-cache
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ambil data OpenStreetMap
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          POI_ONLY: ${{ github.event.inputs.only }}
+        run: python3 poi_cache_v105.py
+      - name: Simpan ke repo
+        run: |
+          if git diff --quiet -- poi-cache-v105.json 2>/dev/null && git ls-files --error-unmatch poi-cache-v105.json >/dev/null 2>&1; then
+            echo "Tidak ada perubahan data."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add poi-cache-v105.json
+          git commit -m "Peta Toko: perbarui data sekitar toko"
+          git pull --rebase --autostash
+          git push
