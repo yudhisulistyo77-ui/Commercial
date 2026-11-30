@@ -7,7 +7,13 @@ name: Sinkron Moka POS
 
 on:
   schedule:
-    - cron: "37 20 * * *"   # 04:37 WITA setiap hari
+    - cron: "37 20 * * *"   # 04:37 WITA: sinkron penuh bulan berjalan + stock
+    # V103: sinkron cepat (mode live, hari ini) beberapa kali sehari agar dashboard ikut bergerak
+    - cron: "7 2 * * *"     # 10:07 WITA
+    - cron: "7 5 * * *"     # 13:07 WITA
+    - cron: "7 8 * * *"     # 16:07 WITA
+    - cron: "7 11 * * *"    # 19:07 WITA
+    - cron: "17 14 * * *"   # 22:17 WITA (setelah toko tutup)
   workflow_dispatch:
     inputs:
       mode:
@@ -103,7 +109,7 @@ jobs:
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SKIP_UNCHANGED: ${{ (github.event_name == 'schedule' || inputs.skip_unchanged) && '1' || '0' }}
           FORCE_REFRESH: ${{ inputs.force_refresh && '1' || '0' }}
-          SYNC_MODE: ${{ github.event_name == 'schedule' && (vars.MOKA_MEMBER_SYNC_ENABLED == 'true' && 'full|sales_type,item_sales,transactions,members' || 'full|sales_type,item_sales,transactions') || inputs.mode }}
+          SYNC_MODE: ${{ github.event_name == 'schedule' && (github.event.schedule != '37 20 * * *' && 'live|sales_type,item_sales,transactions' || (vars.MOKA_MEMBER_SYNC_ENABLED == 'true' && 'full|sales_type,item_sales,transactions,members' || 'full|sales_type,item_sales,transactions')) || inputs.mode }}
           SYNC_MONTHS: ${{ inputs.months }}
           SYNC_FROM: ${{ inputs.date_from }}
           SYNC_TO: ${{ inputs.date_to }}
@@ -170,7 +176,7 @@ jobs:
     name: Stock & Distribusi harian
     # V84: hanya jadwal harian. Sinkron manual Stock dipilih terpisah di aplikasi (workflow stock-sync.yml),
     # sehingga sinkron Sales/Member tidak lagi memaksa penarikan Stock.
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'schedule' && github.event.schedule == '37 20 * * *' }}
     concurrency:
       group: commercial-stock
       cancel-in-progress: false
