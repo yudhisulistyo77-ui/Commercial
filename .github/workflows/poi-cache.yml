@@ -26,22 +26,24 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Ambil data OpenStreetMap
+      - name: Perbarui hari besar
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 -u holidays_v106.py
+      - name: Ambil data OpenStreetMap, terminal, pelabuhan & rute
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           POI_ONLY: ${{ github.event.inputs.only }}
         continue-on-error: true
-        run: python3 poi_cache_v105.py
-      - name: Perbarui hari besar
-        continue-on-error: true
-        run: python3 holidays_v106.py
+        timeout-minutes: 40
+        run: python3 -u poi_cache_v105.py
       - name: Simpan ke repo
         run: |
           git config user.name "github-actions[bot]"
