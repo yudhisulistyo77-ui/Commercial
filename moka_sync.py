@@ -56,6 +56,16 @@ MOKA_BASE = "https://api.mokapos.com"
 DEFAULT_SUPABASE_URL = "https://qrabkayuwglmlaouliwn.supabase.co"
 TOLERANCE = 10.0
 NO_SALES_TYPE = "TANPA SALES TYPE"
+# V110: item terjual lewat marketplace (Sales Type Shopee/TikTok/… atau yang diberi Channel di Database Sales Type)
+MKT_RE = re.compile(r"SHOPEE|TIKTOK|TIK TOK|TOKOPEDIA|LAZADA|BLIBLI|MARKETPLACE", re.I)
+MKT_TYPES = set()          # diisi di main() dari sales_type_map.channel
+MKT_TABLE_OK = [True]      # False bila tabel moka_mkt_item_daily belum dipasang (SQL V110)
+
+
+def is_mkt(t):
+    return bool(t) and (bool(MKT_RE.search(t)) or re.sub(r"\s+", " ", t).upper().strip() in MKT_TYPES)
+
+
 DEFAULT_BRANDS = {"312098": "Tigalapan", "312497": "MAMU", "5745529": "MYNO", "17343307": "Unbranded"}
 
 
@@ -262,6 +272,7 @@ def aggregate(pays):
     hourly = defaultdict(lambda: {"trx": 0, "net": 0.0, "items": 0.0})
     cust = defaultdict(lambda: {"name": None, "phone": None, "trx": 0, "net": 0.0, "items": 0.0})
     walkin = defaultdict(lambda: {"trx": 0, "net": 0.0})
+    mkt = defaultdict(lambda: {"qty": 0.0, "net": 0.0, "tx": set()})
     seen_refunds = set()
     for p in pays:
         d = moka_date(p["created_at"])
@@ -273,6 +284,9 @@ def aggregate(pays):
                 g = st[d][t]
                 g["amount"] += signed_money(c.get("net_sales") or 0)
                 g["tx"].add(p["id"])
+                if is_mkt(t):
+                    mi = mkt[mkt_key(d, t, c)]
+                    mi["qty"] += float(c.get("quantity") or 0); mi["net"] += signed_money(c.get("net_sales") or 0); mi["tx"].add(p["id"])
             tc = signed_money(p.get("total_collected") or 0)
             qty = sum(float(c.get("quantity") or 0) for c in lines)
             lt = datetime.fromisoformat(p["created_at"]).astimezone(LOCAL_TZ)
@@ -302,6 +316,9 @@ def aggregate(pays):
                 if w:
                     t = (c.get("sales_type_name") or "").strip() or NO_SALES_TYPE
                     st[d][t]["amount"] -= value * w / total_w
+                    if is_mkt(t):
+                        mi = mkt[mkt_key(d, t, c)]
+                        mi["net"] -= value * w / total_w; mi["qty"] -= float(c.get("refunded_quantity") or 0)
         lt = datetime.fromisoformat(p["created_at"]).astimezone(LOCAL_TZ)
         hourly[(d, lt.hour)]["net"] -= value
         if cid and cid != "0":
@@ -312,7 +329,37 @@ def aggregate(pays):
         "sales_types": {d: {t: {"amount": round(g["amount"], 2), "trx_count": len(g["tx"])} for t, g in ts.items()}
                         for d, ts in st.items()},
         "hourly": dict(hourly), "customers": dict(cust), "walkin": dict(walkin),
+        "mkt_items": {k: {"qty": round(v["qty"], 2), "net": round(v["net"], 2), "trx": len(v["tx"])} for k, v in mkt.items()},
     }
+
+
+def mkt_key(d, t, c):
+    name = (c.get("item_name") or c.get("name") or "").strip() or "(tanpa nama)"
+    var = (c.get("item_variant_name") or c.get("variant_name") or "").strip()
+    cat = (c.get("category_name") or "").strip()
+    return (d, t, name, var, cat)
+
+
+def write_mkt_items(db, res):
+    """V110: simpan rincian item marketplace per hari. Terpisah dari transaksi utama; gagal di sini
+    tidak membatalkan data penjualan (hanya dicatat di log)."""
+    if not MKT_TABLE_OK[0] or not hasattr(db, "delete"):
+        return
+    sid = res["store_id"]
+    f1, f2 = res["fetch_from"], res.get("fetch_to", res["end"])
+    rows = [{"store_id": sid, "sale_date": d.isoformat(), "sales_type": t, "item_name": n, "variant_name": v, "category": c,
+             "qty": x["qty"], "net": x["net"], "trx": x["trx"]}
+            for (d, t, n, v, c), x in (res["agg"].get("mkt_items") or {}).items() if x["qty"] or x["net"]]
+    try:
+        db.delete("moka_mkt_item_daily", f"store_id=eq.{sid}&sale_date=gte.{f1}&sale_date=lte.{f2}")
+        if rows:
+            db.insert("moka_mkt_item_daily", rows, "store_id,sale_date,sales_type,item_name,variant_name")
+    except HttpError as e:
+        if e.code in (404,) or "moka_mkt_item_daily" in str(e) and ("does not exist" in str(e) or "PGRST205" in str(e)):
+            MKT_TABLE_OK[0] = False
+            log("  (i) tabel moka_mkt_item_daily belum ada — jalankan MARKETPLACE-ITEM-V110.sql agar rincian item marketplace tersimpan")
+        else:
+            log(f"  ! item marketplace {res.get('outlet')}: {str(e)[:160]}")
 
 
 def aggregate_sales_types(pays):
@@ -908,7 +955,9 @@ def main():
     if db:
         stores = db.sel("stores?select=id,name,is_active")
         aliases = db.sel("store_aliases?select=alias,store_id")
-        known_types = {norm(r["sales_type"]) for r in db.sel("sales_type_map?select=sales_type")}
+        stm = db.sel("sales_type_map?select=sales_type,channel")
+        known_types = {norm(r["sales_type"]) for r in stm}
+        MKT_TYPES.update(norm(r["sales_type"]) for r in stm if (r.get("channel") or "").strip())
     mapped = []
     for o in outlets:
         sid = find_store(o["name"], stores, aliases) if db else o["id"]
@@ -954,6 +1003,8 @@ def main():
                     write_store_month(db, res, known_types, stamp)
                 except HttpError as e:
                     res["status"] = "ERROR"; res["errors"].append("tulis Supabase: " + str(e))
+                if res["status"] == "OK" and "sales_type" in COMPONENTS:
+                    write_mkt_items(db, res)
             if res["status"] == "ERROR" and writing:
                 try:
                     db.insert("ingest_log", [{"kind": "SALES_TYPE", "file_name": f"MOKA API {stamp}",

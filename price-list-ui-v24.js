@@ -109,16 +109,20 @@ const SIZE_V107=['XXS','XS','S','M','L','XL','XXL','2XL','3XL','4XL','5XL','6XL'
 const BASE_CITY_V107='MAKASSAR';
 const capV107=c=>String(c||'').toLowerCase().replace(/(^|\s)\S/g,x=>x.toUpperCase());
 function rowsV107(docs,filter,progKeys){
- const E=PRICE_ENGINE,q=E.norm(filter.query||''),C=PRICE_CATALOG,fam=new Map(),cityOutlets=new Map();
- for(const d of docs){if(filter.cities?.length&&!filter.cities.includes(d.city))continue;if(!cityOutlets.has(d.city))cityOutlets.set(d.city,new Set());cityOutlets.get(d.city).add(d.outlet);
+ const E=PRICE_ENGINE,q=E.norm(filter.query||''),C=PRICE_CATALOG,fam=new Map(),cityOutlets=new Map(),st={docs:0,groups:0,cat:0,q:0,noPrice:0,kept:0};
+ /* V110: kota dicocokkan tanpa beda huruf/spasi; kota kosong diturunkan dari nama outlet */
+ const cityOf=d=>E.norm(d.city||E.city(d.outlet)||'');const want=(filter.cities||[]).map(E.norm);
+ for(const d of docs){const dc=cityOf(d);if(want.length&&!want.includes(dc))continue;if(dc&&d.city!==dc)d.city=dc;st.docs++;if(!cityOutlets.has(d.city))cityOutlets.set(d.city,new Set());cityOutlets.get(d.city).add(d.outlet);
   const cols=d.data.columns.map(C.colKey);
-  for(const g of d.data.groups){if(filter.categories?.length&&!filter.categories.includes(g.category)||filter.brands?.length&&!filter.brands.includes(g.brand))continue;
+  for(const g of d.data.groups){st.groups++;if(filter.categories?.length&&!filter.categories.includes(g.category)||filter.brands?.length&&!filter.brands.includes(g.brand)){st.cat++;continue;}
    const label=E.norm(g.item),parts=label.split(/\s*·\s*/),size=(parts.length>1?parts[parts.length-1]:(label.match(/(?:^|\s)((?:XXS|XS|S|M|L|[2-9]?XL|XXL)(?:\/\S+)?|\d{2})$/)||[])[1])||'STANDAR',variant=(parts.length>1?parts.slice(0,-1).join(' · '):label.replace(size,'').trim())||'';
-   if(q&&!E.norm([d.city,d.outlet,g.category,g.brand,label].join(' ')).includes(q))continue;
+   if(q&&!E.norm([d.city,d.outlet,g.category,g.brand,label].join(' ')).includes(q)){st.q++;continue;}
    const v={};(g.prices||[]).forEach((x,i)=>{if(x==null||!cols[i])return;const c=cols[i];if(c.main){if(v['m:'+c.main]==null)v['m:'+c.main]=x;}else if(x>0){const k=progKeyV106(c.name);if(progKeys.has(k)&&v['p:'+k]==null)v['p:'+k]=x;}});
    /* V109: item yang hanya punya harga program (belum aktif) tetap ditampilkan, bukan dibuang */
    if(!Object.keys(v).length)(g.prices||[]).forEach((x,i)=>{const c=cols[i];if(!c||c.main||!(x>0))return;const k=progKeyV106(c.name);if(!PROG_SKIP_V106.test(k)&&v['p:'+k]==null)v['p:'+k]=x;});
-   if(!Object.keys(v).length)continue;
+   /* masih kosong: pakai harga apa pun yang ada (selain ongkir/plastik) supaya item tetap tampil */
+   if(!Object.keys(v).length)(g.prices||[]).forEach((x,i)=>{const c=cols[i];if(!c||!(x>0))return;const k=c.main?'m:'+c.main:'p:'+progKeyV106(c.name);if(!c.main&&PROG_SKIP_V106.test(progKeyV106(c.name)))return;if(v[k]==null)v[k]=x;});
+   if(!Object.keys(v).length){st.noPrice++;continue;}st.kept++;
    const fk=JSON.stringify([g.category,g.brand,variant]);if(!fam.has(fk))fam.set(fk,{category:g.category,brand:g.brand,variant,cities:new Map()});
    const F=fam.get(fk);if(!F.cities.has(d.city))F.cities.set(d.city,new Map());const cm=F.cities.get(d.city);if(!cm.has(size))cm.set(size,v);}}
  const sizeSort=(a,b)=>(SIZE_V107.indexOf(a)+1||99)-(SIZE_V107.indexOf(b)+1||99)||a.localeCompare(b,'id',{numeric:true});
@@ -137,8 +141,8 @@ function rowsV107(docs,filter,progKeys){
    const main={},prog={};for(const [k,x] of Object.entries(g.v)){if(k.startsWith('m:'))main[k.slice(2)]=x;else prog[k.slice(2)]=x;}
    out.push({category:F.category,brand:F.brand,variant:F.variant,sizes:g.sizes,cities:g.cities.sort((a,b)=>(b===BASE_CITY_V107)-(a===BASE_CITY_V107)||a.localeCompare(b)),hasM,diffM,onlyHere,noMks:!mk,
     all:allCities.length>1&&g.cities.length===allCities.length,famCities:famCities.length,main,prog,multi:variants.get(g.sizes.join('/'))>1||gs.length>1});}}
- let rows=out;if(filter.onlyDiff)rows=rows.filter(r=>r.multi);if(filter.onlyPromo)rows=rows.filter(r=>Object.keys(r.prog).length);
- return {rows:rows.sort((a,b)=>a.category.localeCompare(b.category,'id',{numeric:true})||a.brand.localeCompare(b.brand)||a.variant.localeCompare(b.variant)||sizeSort(a.sizes[0],b.sizes[0])||(b.hasM-a.hasM)||a.cities[0].localeCompare(b.cities[0])),cityOutlets,allCities};}
+ let rows=out;st.beforeToggles=out.length;st.diffIgnored=!!filter.onlyDiff&&allCities.length<2;if(filter.onlyDiff&&!st.diffIgnored)rows=rows.filter(r=>r.multi);if(filter.onlyPromo)rows=rows.filter(r=>Object.keys(r.prog).length);
+ return {rows:rows.sort((a,b)=>a.category.localeCompare(b.category,'id',{numeric:true})||a.brand.localeCompare(b.brand)||a.variant.localeCompare(b.variant)||sizeSort(a.sizes[0],b.sizes[0])||(b.hasM-a.hasM)||a.cities[0].localeCompare(b.cities[0])),cityOutlets,allCities,st};}
 function priceUpdatedV107(){const st=S.settings||{},ts=[];for(const d of PL24.docs||[])for(const k of ['updated_at','synced_at','created_at'])if(d[k])ts.push(String(d[k]));
  const last=ts.sort().pop(),fmt=v=>{try{return new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Makassar',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' WITA';}catch{return v;}};
  const day=v=>{try{return new Date(v).toLocaleDateString('id-ID',{timeZone:'Asia/Makassar',day:'numeric',month:'long',year:'numeric'});}catch{return v;}};const parts=[];const asOf=st.commercial_price_last_checked_v45||last;if(asOf)parts.push('Harga berlaku per '+day(asOf));if(st.commercial_price_last_updated_v45)parts.push('Harga terakhir berubah '+fmt(st.commercial_price_last_updated_v45));else if(last)parts.push('Data harga diperbarui '+fmt(last));
@@ -150,7 +154,7 @@ function priceAllPaintV107(body,host,jump,again){
  /* program: kumpulkan nama kolom dari semua dokumen */
  const names=new Map();for(const d of PL24.docs||[])for(const c of d.data.columns.map(PRICE_CATALOG.colKey))if(c&&!c.main&&c.name){const k=progKeyV106(c.name);if(PROG_SKIP_V106.test(k))continue;if(!names.has(k))names.set(k,c.name);}
  const keys=new Set([...names.keys()].filter(k=>!A.ok||A.map.has(k)||f.showInactive));
- const {rows,cityOutlets,allCities}=rowsV107(PL24.docs||[],f,keys);
+ const {rows,cityOutlets,allCities,st}=rowsV107(PL24.docs||[],f,keys);
  const used=new Map();for(const r of rows)for(const k of Object.keys(r.prog))used.set(k,(used.get(k)||0)+1);
  let prog=[...used.keys()].map(k=>({k,name:(A.map.get(k)?.name)||names.get(k)||k,on:!A.ok||A.map.has(k),trx:A.map.get(k)?.trx||0,n:used.get(k)})).sort((a,b)=>(b.on-a.on)||(b.trx-a.trx)||(b.n-a.n)||a.name.localeCompare(b.name));
  const rowH=innerWidth<820?64:44,size=100,pages=Math.max(1,Math.ceil(rows.length/size));f.page=Math.max(0,Math.min(f.page,pages-1));
@@ -162,7 +166,19 @@ function priceAllPaintV107(body,host,jump,again){
  const note=A.ok?'Kolom program = Sales Type yang ada transaksinya '+A.label+'.':A.pending?'Memeriksa program yang masih aktif… (sementara semua program ditampilkan)':'Status aktif program belum terbaca — semua program ditampilkan.';
  body.replaceChildren(el('div',{class:'pl-head'},el('div',{},el('h2',{},'PRICE LIST'),el('p',{class:'pl-upd'},'🕒 '+priceUpdatedV107()),
    el('p',{class:'sub'},'Makassar = semua toko di Makassar'+(mksOut?' ('+mksOut+')':'')+'. Kota luar yang harganya sama ikut disebut di baris Makassar; yang berbeda tampil sendiri. Satu baris = satu harga pasti. Harga dalam ribuan (rb). '+note)),
-   el('div',{class:'pl-toggles'},tog('onlyPromo','Hanya yang ada program'),tog('onlyDiff','Hanya yang harganya beda antar kota'),tog('showInactive','Tampilkan program tidak aktif'))),nav);
+   el('div',{class:'pl-toggles'},tog('onlyPromo','Hanya yang ada program'),tog('onlyDiff','Hanya yang harganya beda antar kota'),tog('showInactive','Tampilkan program tidak aktif'))),
+  /* V110: pilih kota cepat — jumlah item per kota dari data yang termuat */
+  (()=>{const cnt=new Map();for(const d of PL24.docs||[]){const c=PRICE_ENGINE.norm(d.city||PRICE_ENGINE.city(d.outlet)||'');if(!c)continue;cnt.set(c,(cnt.get(c)||0)+(d.data.groups||[]).length);}
+   const cur=(f.cities||[]).map(PRICE_ENGINE.norm),go=list=>{f.cities=list;f.page=0;pricePaintV24(host);};
+   const order=[...cnt.keys()].sort((a,b)=>(b===BASE_CITY_V107)-(a===BASE_CITY_V107)||a.localeCompare(b));
+   return el('div',{class:'pl-citychips',role:'group','aria-label':'Pilih kota'},el('span',{class:'pl-cc-l'},'Kota:'),el('button',{type:'button',class:'pl-cc'+(cur.length?'':' on'),onclick:()=>go([])},'Semua'),
+    ...order.map(c=>el('button',{type:'button',class:'pl-cc'+(cur.length===1&&cur[0]===c?' on':''),title:cnt.get(c).toLocaleString('id-ID')+' kelompok harga',onclick:()=>go([c])},capV107(c),el('small',{},' '+cnt.get(c).toLocaleString('id-ID')))));})(),
+  st.diffIgnored?el('p',{class:'note'},'Centang "Hanya yang harganya beda antar kota" diabaikan karena hanya 1 kota dipilih.'):null,
+  nav);
+ if(!rows.length){const why=[];if(st.docs===0)why.push((f.cities||[]).length?'Belum ada data Price List untuk '+f.cities.map(capV107).join(', ')+' (outlet kota ini belum tersinkron dari Moka). Jalankan "Perbarui dari Moka".':'Data Price List belum termuat.');
+  if(st.cat)why.push(st.cat.toLocaleString('id-ID')+' kelompok tersaring oleh filter Kategori/Brand');if(st.q)why.push(st.q.toLocaleString('id-ID')+' tersaring oleh Pencarian');if(st.noPrice)why.push(st.noPrice.toLocaleString('id-ID')+' item tanpa harga');
+  if(st.beforeToggles&&f.onlyPromo)why.push('centang "Hanya yang ada program" menyembunyikan '+st.beforeToggles.toLocaleString('id-ID')+' baris');if(st.beforeToggles&&f.onlyDiff&&!st.diffIgnored)why.push('centang "Hanya yang harganya beda antar kota" aktif');
+  body.append(el('div',{class:'note warn',style:'margin:10px 0'},el('b',{},'Tidak ada baris yang cocok. '),why.join(' · ')+'. ',el('button',{class:'btn sm',type:'button',onclick:()=>{f.categories=[];f.brands=[];f.query='';f.onlyPromo=false;f.onlyDiff=false;f.page=0;pricePaintV24(host);}},'Reset filter lain (kota tetap)')));}
  const main=[['dasar','Dasar'],['member','Member'],['ecer','Retail'],['g6','>6 pcs'],['g12','>12 pcs'],['g36','>36 pcs']];
  const pretty=n=>String(n).replace(/\s+B2C$/i,'').toLowerCase().replace(/(^|[\s>])\S/g,c=>c.toUpperCase());
  /* lebar kolom rapat: dikecilkan bertahap agar muat lebar layar; bila tetap tidak muat baru bisa digeser */

@@ -795,8 +795,10 @@ html[data-number-mode="full"] .member-ranking-v29 table{min-width:1560px!importa
 <link rel="stylesheet" href="ui-v64.css?v=65">
 <link rel="stylesheet" href="ui-v66.css?v=109">
 <style id="tidy-v108">
+.sec-v110{font-size:17px;margin:6px 0 -4px;font-weight:800}.mkt-hbars{display:flex;flex-direction:column;gap:7px}.mkt-hb{display:grid;grid-template-columns:minmax(120px,36%) 1fr 104px;gap:8px;align-items:center;font-size:12.5px}.mkt-hb-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mkt-hb-t{height:14px;background:var(--surface-2);border-radius:7px;overflow:hidden}.mkt-hb-f{display:block;height:100%;background:linear-gradient(90deg,var(--s1),var(--s2));border-radius:7px}.mkt-hb b{text-align:right}.mkt-items-v110 td:nth-child(2){min-width:170px;white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important}.mkt-notes{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.pl-citychips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 10px}.pl-cc-l{font-size:12px;font-weight:700;color:var(--muted);margin-right:2px}.pl-cc{border:1px solid var(--ring);background:var(--surface);border-radius:999px;padding:4px 11px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--ink)}.pl-cc small{color:var(--muted);font-weight:500}.pl-cc.on{background:var(--accent,#4f46e5);border-color:var(--accent,#4f46e5);color:#fff}.pl-cc.on small{color:#e0e7ff}
 .prg-cat-chip{display:inline-block;margin:2px 4px 2px 0;padding:2px 10px;border-radius:999px;border:1px solid var(--ring);background:var(--surface-2);font:inherit;font-size:12px;font-weight:600;color:var(--accent,#4f46e5);cursor:pointer}.prg-cat-chip:hover{background:color-mix(in srgb,var(--accent,#4f46e5) 10%,var(--surface))}.prg-cat-link{font-weight:600}.prg-sum-modal{max-width:min(1100px,94vw)!important;width:min(1100px,94vw)}
-#p-pricelist .pl-wrap7{overflow:auto!important;max-height:calc(100vh - 110px);border:1px solid var(--ring);border-radius:12px;background:var(--surface)}#p-pricelist .pl-wrap7 thead th{position:sticky;top:0;z-index:2}#p-pricelist .pl-wrap7+.item-pager{margin-top:10px}#p-pricelist .pl-wrap7 tbody td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--ring)}#p-pricelist .pl-wrap7 thead th:first-child{left:0;z-index:3}#p-pricelist .pl-v107 td:not(.num){white-space:normal!important;text-overflow:clip!important}#p-pricelist .pl-v107 td small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}#p-pricelist .pl-v107 th{text-overflow:clip!important}
+#p-pricelist .pl-wrap7{overflow:visible!important;max-height:none!important;border:1px solid var(--ring);border-radius:12px;background:var(--surface)}:root #p-pricelist .pl-wrap7>.tw,:root #p-pricelist .pl-wrap7>table{display:block;overflow:auto!important;max-height:calc(100vh - 130px)!important;height:auto!important;overscroll-behavior:contain;border-radius:12px}#p-pricelist .pl-wrap7>table{display:table}#p-pricelist .pl-wrap7 thead th{position:sticky;top:0;z-index:2}#p-pricelist .pl-wrap7+.item-pager{margin-top:10px}#p-pricelist .pl-wrap7 tbody td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--ring)}#p-pricelist .pl-wrap7 thead th:first-child{left:0;z-index:3}#p-pricelist .pl-v107 td:not(.num){white-space:normal!important;text-overflow:clip!important}#p-pricelist .pl-v107 td small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}#p-pricelist .pl-v107 th{text-overflow:clip!important}
 .page.on .comparison-controls:not(.card .comparison-controls),.page.on .member-filters-v27:not(.card .member-filters-v27){background:var(--surface);border:1px solid var(--ring);border-radius:16px;padding:16px 18px!important;box-shadow:var(--shadow);margin:0!important}
 .page.on .comparison-controls:not(.card .comparison-controls)+.member-filters-v27:not(.card .member-filters-v27){margin-top:12px!important}
 .gap-tidy>*:not(.metric-export-toolbar){margin-top:0!important;margin-bottom:0!important}
@@ -5796,6 +5798,105 @@ function chanTarget(ch,year,m1,m2){
    MARKETPLACE di peta warna ini dipertahankan hanya sebagai jaga-jaga (fallback warna, tidak pernah
    dipakai dalam alur normal) dan BUKAN lagi channel yang dipilih user; opsi dropdown-nya sudah dihapus. */
 const CH_COLOR={SHOPEE:'var(--s2)',TIKTOK:'var(--s5)',TOKOPEDIA:'var(--s3)',LAZADA:'var(--s7)',MARKETPLACE:'var(--s6)'};
+/* ===== V110: Marketplace — perbandingan vs bulan sebelumnya + rincian item terjual ===== */
+const MKT110={cache:new Map(),ch:''};
+function mktPrevYM(y,m){return m>1?[y,m-1]:[y-1,12];}
+function mktSum(y,m,ch){return mktRows(y,m,m,ch).reduce((a,r)=>a+N(r.amount),0);}
+function mktTrx(y,m,ch){return mktRows(y,m,m,ch).reduce((a,r)=>a+N(r.trx),0);}
+function mktRefMonth(m1,m2){const now=new Date(Date.now()+8*3600e3);let m=m2;if(S.year===now.getUTCFullYear()&&m>now.getUTCMonth()+1)m=now.getUTCMonth()+1;
+  while(m>m1&&!mktSum(S.year,m))m--;return m;}
+/* grafik batang growth % (bisa negatif): hijau naik, merah turun */
+function growthBarsV110(labels,vals,opt={}){const W=opt.w||760,H=opt.h||200,PL=44,PR=12,PT=18,PB=26,iw=W-PL-PR,ih=H-PT-PB;
+  const nums=vals.filter(v=>v!=null&&isFinite(v));if(!nums.length)return el('div',{class:'empty'},'Belum ada data untuk digambar.');
+  const mx=Math.max(0.1,...nums.map(Math.abs))*1.15,y0=PT+ih/2,sc=v=>y0-v/mx*(ih/2),bw=Math.min(36,iw/labels.length*0.6);
+  const svg=sv('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':opt.title||'Growth'});
+  [-1,-0.5,0,0.5,1].forEach(f=>{const y=sc(f*mx);svg.append(sv('line',{x1:PL,x2:W-PR,y1:y,y2:y,stroke:f===0?'var(--ink-3,#94a3b8)':'var(--ring)','stroke-width':f===0?1.2:1,'stroke-dasharray':f===0?'':'3 4'}));
+    const t=sv('text',{x:PL-6,y:y+4,'text-anchor':'end','font-size':10.5,fill:'var(--muted)'});t.textContent=Math.round(f*mx*100)+'%';svg.append(t);});
+  labels.forEach((l,i)=>{const cx=PL+iw*(i+0.5)/labels.length,v=vals[i];const tl=sv('text',{x:cx,y:H-8,'text-anchor':'middle','font-size':11,fill:'var(--muted)'});tl.textContent=l;svg.append(tl);
+    if(v==null||!isFinite(v))return;const y=sc(v),r=sv('rect',{x:cx-bw/2,y:Math.min(y,y0),width:bw,height:Math.max(1,Math.abs(y-y0)),rx:4,fill:v>=0?'#16a34a':'#dc2626',opacity:.85});
+    r.addEventListener('pointerenter',e=>tipShow(e,`<b>${esc(l)}</b><div class="row"><span>Growth</span><span>${(v*100).toFixed(1)}%</span></div>`));r.addEventListener('pointermove',e=>tipShow(e,TIP.innerHTML));r.addEventListener('pointerleave',tipHide);svg.append(r);
+    const tv=sv('text',{x:cx,y:v>=0?y-4:y+12,'text-anchor':'middle','font-size':10.5,'font-weight':700,fill:v>=0?'#15803d':'#b91c1c'});tv.textContent=(v>=0?'+':'')+(v*100).toFixed(0)+'%';svg.append(tv);});
+  return svg;}
+function mktCompareV110(p,m1,m2,chs){
+  const mr=mktRefMonth(m1,m2),[py,pm]=mktPrevYM(S.year,mr),lbl=(y,m)=>MON3[m-1]+' '+y;
+  const cur=mktSum(S.year,mr),prev=mktSum(py,pm),yoy=mktSum(S.year-1,mr),ct=mktTrx(S.year,mr),pt=mktTrx(py,pm);
+  const g=(a,b)=>b>0?(a-b)/b:null;
+  const tl=el('div',{class:'grid g4 gauto'},
+    tile('Sales '+lbl(S.year,mr),compact(cur),'bulan acuan (bulan terakhir pada filter yang ada datanya)',null),
+    tile('Sales '+lbl(py,pm),compact(prev),'bulan sebelumnya',null),
+    tile('Growth vs bulan lalu',g(cur,prev)!=null?pct(g(cur,prev)):'—',prev>0?(cur>=prev?'▲ naik ':'▼ turun ')+compact(Math.abs(cur-prev)):'belum ada data bulan lalu',null),
+    tile('Growth vs '+lbl(S.year-1,mr),g(cur,yoy)!=null?pct(g(cur,yoy)):'—',yoy>0?'bulan yang sama tahun lalu':'belum ada data tahun lalu',null));
+  const heads=[H('CHANNEL',{s:1}),H('SALES '+lbl(S.year,mr).toUpperCase(),{r:1}),H('SALES '+lbl(py,pm).toUpperCase(),{r:1}),H('SELISIH',{r:1}),H('GROWTH MoM',{r:1}),H('TRX',{r:1}),H('TRX BLN LALU',{r:1}),H('AOV',{r:1}),H('AOV BLN LALU',{r:1}),H('SALES '+lbl(S.year-1,mr).toUpperCase(),{r:1}),H('GROWTH YoY',{r:1}),H('PORSI',{r:1})];
+  const list=chs.map(ch=>({ch,c:mktSum(S.year,mr,ch),p:mktSum(py,pm,ch),y:mktSum(S.year-1,mr,ch),ct:mktTrx(S.year,mr,ch),pt:mktTrx(py,pm,ch)})).filter(r=>r.c||r.p||r.y).sort((a,b)=>b.c-a.c);
+  const rows=list.map(r=>[r.ch,compact(r.c),compact(r.p),compact(r.c-r.p),growthPill(r.c,r.p),r.ct?int(r.ct):'—',r.pt?int(r.pt):'—',r.ct?rp(r.c/r.ct):'—',r.pt?rp(r.p/r.pt):'—',r.y?compact(r.y):'—',growthPill(r.c,r.y),pct(cur?r.c/cur:null)]);
+  rows.push([el('b',{},'TOTAL'),el('b',{},compact(cur)),el('b',{},compact(prev)),compact(cur-prev),growthPill(cur,prev),ct?int(ct):'—',pt?int(pt):'—',ct?rp(cur/ct):'—',pt?rp(prev/pt):'—',yoy?compact(yoy):'—',growthPill(cur,yoy),pct(cur?1:null)]);
+  /* per toko MoM */
+  const sids=[...new Set([...mktRows(S.year,mr,mr),...mktRows(py,pm,pm)].map(r=>r.store_id))];
+  const byStore=sids.map(sid=>{const a=mktRows(S.year,mr,mr).filter(r=>r.store_id===sid).reduce((x,r)=>x+N(r.amount),0),b=mktRows(py,pm,pm).filter(r=>r.store_id===sid).reduce((x,r)=>x+N(r.amount),0);return {n:(S.stores.find(s=>s.id===sid)||{}).name||'—',a,b};}).sort((x,y)=>y.a-x.a);
+  const mxS=Math.max(0,...byStore.map(r=>r.a));
+  const storeTbl=mkTable([H('TOKO',{s:1}),H(lbl(S.year,mr).toUpperCase(),{r:1}),H(lbl(py,pm).toUpperCase(),{r:1}),H('SELISIH',{r:1}),H('GROWTH MoM',{r:1})],byStore.map(r=>[r.n,magCell(r.a,mxS,compact(r.a)),compact(r.b),compact(r.a-r.b),growthPill(r.a,r.b)]));
+  /* tren 12 bulan: tahun ini vs tahun lalu + growth MoM */
+  const tot=y=>MONTHS.map((_,i)=>mktSum(y,i+1)),ty=tot(S.year),ly=tot(S.year-1),decPrev=mktSum(S.year-1,12);
+  const mom=ty.map((v,i)=>{const b=i?ty[i-1]:decPrev;return v>0&&b>0?(v-b)/b:null;});
+  const ser=[{name:String(S.year),color:'var(--s1)',vals:ty},{name:String(S.year-1),color:'var(--target-bar)',vals:ly}];
+  p.append(el('h2',{class:'sec-v110'},'Perbandingan vs bulan sebelumnya'),tl,
+    card('Per channel · '+lbl(S.year,mr)+' vs '+lbl(py,pm),'MoM = dibanding bulan sebelumnya · YoY = bulan yang sama tahun lalu · AOV = sales ÷ transaksi Sales Type',mkTable(heads,rows)),
+    chartCard('Tren marketplace per bulan · '+S.year+' vs '+(S.year-1),'total semua channel',el('div',{},legend(ser),groupedBars(MON3,ser,{h:300}))),
+    chartCard('Growth bulan ke bulan (MoM) · '+S.year,'hijau naik · merah turun · dibanding bulan sebelumnya',growthBarsV110(MON3,mom,{h:220,w:1000})),
+    card('Per toko · '+lbl(S.year,mr)+' vs '+lbl(py,pm),'diurutkan sales bulan acuan',storeTbl));
+}
+/* rincian item terjual di marketplace (tabel moka_mkt_item_daily, SQL V110) */
+function mktChOf(t){const m=(S.map||[]).find(x=>String(x.sales_type).toUpperCase()===String(t).toUpperCase());if(m&&m.channel)return String(m.channel).toUpperCase();const u=String(t).toUpperCase();return /TIK ?TOK/.test(u)?'TIKTOK':/SHOPEE/.test(u)?'SHOPEE':/TOKOPEDIA/.test(u)?'TOKOPEDIA':/LAZADA/.test(u)?'LAZADA':/BLIBLI/.test(u)?'BLIBLI':'MARKETPLACE';}
+async function mktItemsLoadV110(y1,m1,y2,m2){const ids=scopeStoreIds()||[],all=!ids.length,from=`${y1}-${String(m1).padStart(2,'0')}-01`,to=new Date(Date.UTC(y2,m2,0)).toISOString().slice(0,10);
+  const key=[from,to,all?'*':ids.join(',')].join('|');if(MKT110.cache.has(key))return MKT110.cache.get(key);
+  const pr=DB.rpc('commercial_mkt_items_v110',{p_from:from,p_to:to,p_stores:all?null:ids}).then(r=>(r||[]).map(x=>({...x,qty:N(x.qty),net:N(x.net),trx:N(x.trx),ch:mktChOf(x.sales_type)})));
+  MKT110.cache.set(key,pr);pr.catch(()=>MKT110.cache.delete(key));return pr;}
+function mktItemsCardV110(p,m1,m2){
+  const box=el('div',{class:'card mkt-items-v110'});p.append(box);
+  const mr=mktRefMonth(m1,m2),[py,pm]=mktPrevYM(S.year,mr);
+  box.append(el('header',{},el('h2',{},'Item terjual di marketplace'),el('span',{class:'sub'},ymLabel(S.year,m1,m2)+' · dibanding '+MON3[pm-1]+' '+py+' untuk growth bulan ke bulan')));
+  const body=el('div',{},el('p',{class:'sub'},'Memuat rincian item…'));box.append(body);
+  Promise.all([mktItemsLoadV110(S.year,m1,S.year,m2),mktItemsLoadV110(py,pm,py,pm)]).then(([rowsAll,prevAll])=>{
+    const paint=()=>{body.replaceChildren();const chs=[...new Set(rowsAll.map(r=>r.ch))].sort(),chF=MKT110.ch&&chs.includes(MKT110.ch)?MKT110.ch:'';
+      const rows=rowsAll.filter(r=>!chF||r.ch===chF),prev=prevAll.filter(r=>!chF||r.ch===chF),refYM=`${S.year}-${String(mr).padStart(2,'0')}`;
+      const tabs=el('div',{class:'pl-citychips'},el('span',{class:'pl-cc-l'},'Channel:'),...['',...chs].map(c=>el('button',{type:'button',class:'pl-cc'+(c===chF?' on':''),onclick:()=>{MKT110.ch=c;paint();}},c||'Semua')));
+      body.append(tabs);
+      if(!rows.length){body.append(el('div',{class:'note'},'Belum ada rincian item marketplace untuk periode ini. Rincian mulai terisi setelah SQL V110 dipasang dan sinkron Moka berikutnya berjalan.'));return;}
+      const agg=(list,kf)=>{const m=new Map();for(const r of list){const k=kf(r);if(k==null)continue;let o=m.get(k);if(!o)m.set(k,o={k,qty:0,net:0,trx:0,ch:{},cat:r.category,ref:0,refNet:0});o.qty+=r.qty;o.net+=r.net;o.trx+=r.trx;o.ch[r.ch]=(o.ch[r.ch]||0)+r.qty;if(r.ym===refYM){o.ref+=r.qty;o.refNet+=r.net;}}return m;};
+      const tq=rows.reduce((a,r)=>a+r.qty,0),tn=rows.reduce((a,r)=>a+r.net,0),items=agg(rows,r=>r.item_name),pItems=agg(prev,r=>r.item_name);
+      const refQ=rows.filter(r=>r.ym===refYM).reduce((a,r)=>a+r.qty,0),prevQ=prev.reduce((a,r)=>a+r.qty,0);
+      body.append(el('div',{class:'grid g4 gauto'},tile('Jenis item terjual',int(items.size),'item name berbeda',null),tile('Qty terjual',int(tq),'pcs bersih (setelah refund)',null),tile('Sales item',compact(tn),'harga rata-rata '+(tq?compact(tn/tq):'—')+'/pcs',null),
+        tile('Qty '+MON3[mr-1]+' vs '+MON3[pm-1],int(refQ),prevQ?(refQ>=prevQ?'naik ':'turun ')+pct(Math.abs((refQ-prevQ)/prevQ))+' dari '+String(int(prevQ))+' pcs':'belum ada data bulan lalu',prevQ?(refQ>=prevQ?1:0):null)));
+      const top=[...items.values()].sort((a,b)=>b.qty-a.qty||b.net-a.net),mxQ=top[0]?.qty||0;
+      /* grafik top 10 item */
+      const hb=(list,mx,tot)=>el('div',{class:'mkt-hbars'},...list.map((o,i)=>el('div',{class:'mkt-hb'},el('span',{class:'mkt-hb-n',title:o.k},(i+1)+'. '+o.k),el('span',{class:'mkt-hb-t'},el('span',{class:'mkt-hb-f',style:`width:${mx?(o.qty/mx*100).toFixed(1):0}%`})),el('b',{},String(int(o.qty))+' pcs'+(tot?' · '+String(pct(o.qty/tot,0)):'')))));
+      const bars=hb(top.slice(0,10),mxQ,tq);
+      const colors=agg(rows,r=>deriveWarna(r.item_name)||'LAINNYA'),pCol=agg(prev,r=>deriveWarna(r.item_name)||'LAINNYA'),colTop=[...colors.values()].sort((a,b)=>b.qty-a.qty);
+      body.append(el('div',{class:'grid g2'},chartCard('Top 10 item (qty)',ymLabel(S.year,m1,m2)+(chF?' · '+chF:''),bars),chartCard('Top 10 warna (qty)','warna dibaca dari nama item',hb(colTop.slice(0,10),colTop[0]?.qty||0,tq))));
+      const chCols=chF?[]:chs;
+      body.append(card('Item name terlaris','diurutkan qty · bulan acuan '+MON3[mr-1]+' dibanding '+MON3[pm-1]+' '+py,mkTable([H('#',{r:1}),H('ITEM NAME',{s:1}),H('WARNA'),H('KATEGORI'),H('QTY',{r:1}),H('PORSI',{r:1}),H('SALES',{r:1}),H('HARGA RATA²',{r:1}),...chCols.map(c=>H(c+' QTY',{r:1})),H('QTY '+MON3[mr-1].toUpperCase(),{r:1}),H('QTY '+MON3[pm-1].toUpperCase(),{r:1}),H('GROWTH MoM',{r:1})],
+        top.slice(0,100).map((o,i)=>{const pp=pItems.get(o.k);return [String(i+1),o.k,deriveWarna(o.k)||'—',o.cat||'—',magCell(o.qty,mxQ,String(int(o.qty))),pct(tq?o.qty/tq:null),compact(o.net),o.qty?rp(o.net/o.qty):'—',...chCols.map(c=>o.ch[c]?int(o.ch[c]):'—'),o.ref?int(o.ref):'—',pp?int(pp.qty):'—',pp&&o.ref?growthPill(o.ref,pp.qty):'—'];}))));
+      if(top.length>100)body.append(el('p',{class:'sub'},'Menampilkan 100 item teratas dari '+top.length.toLocaleString('id-ID')+'.'));
+      const cats=[...agg(rows,r=>r.category||'(tanpa kategori)').values()].sort((a,b)=>b.qty-a.qty),pCat=agg(prev,r=>r.category||'(tanpa kategori)'),mxC=cats[0]?.qty||0;
+      const sizes=[...agg(rows,r=>(r.variant_name||'').toUpperCase().trim()||'TANPA UKURAN').values()].sort((a,b)=>b.qty-a.qty),mxZ=sizes[0]?.qty||0;
+      body.append(el('div',{class:'grid g2'},
+        card('Per kategori','qty & sales',mkTable([H('KATEGORI',{s:1}),H('QTY',{r:1}),H('PORSI',{r:1}),H('SALES',{r:1}),H('QTY '+MON3[mr-1].toUpperCase(),{r:1}),H('QTY '+MON3[pm-1].toUpperCase(),{r:1}),H('MoM',{r:1})],cats.map(o=>{const pp=pCat.get(o.k);return [o.k,magCell(o.qty,mxC,String(int(o.qty))),pct(tq?o.qty/tq:null),compact(o.net),o.ref?int(o.ref):'—',pp?int(pp.qty):'—',pp&&o.ref?growthPill(o.ref,pp.qty):'—'];}))),
+        card('Per warna','dari nama item',mkTable([H('WARNA',{s:1}),H('QTY',{r:1}),H('PORSI',{r:1}),H('SALES',{r:1}),H('QTY '+MON3[pm-1].toUpperCase(),{r:1}),H('MoM',{r:1})],colTop.slice(0,30).map(o=>{const pp=pCol.get(o.k);return [o.k,int(o.qty),pct(tq?o.qty/tq:null),compact(o.net),pp?int(pp.qty):'—',pp&&o.ref?growthPill(o.ref,pp.qty):'—'];})))),
+        card('Per ukuran / varian','dari varian item Moka',mkTable([H('UKURAN/VARIAN',{s:1}),H('QTY',{r:1}),H('PORSI',{r:1}),H('SALES',{r:1})],sizes.slice(0,30).map(o=>[o.k,magCell(o.qty,mxZ,String(int(o.qty))),pct(tq?o.qty/tq:null),compact(o.net)]))));
+      /* analisis singkat */
+      const up=top.filter(o=>o.ref>0&&pItems.get(o.k)?.qty>0).map(o=>({o,g:(o.ref-pItems.get(o.k).qty)/pItems.get(o.k).qty})).sort((a,b)=>b.g-a.g);
+      const fresh=top.filter(o=>o.ref>0&&!pItems.get(o.k)).slice(0,5).map(o=>o.k);
+      const lost=[...pItems.values()].filter(o=>!items.get(o.k)?.ref).sort((a,b)=>b.qty-a.qty).slice(0,5).map(o=>o.k);
+      const notes=[top[0]?`Item terlaris ${top[0].k} (${String(int(top[0].qty))} pcs, ${String(pct(tq?top[0].qty/tq:null))} dari qty marketplace).`:null,
+        colTop[0]?`Warna paling laku ${colTop[0].k} (${String(pct(tq?colTop[0].qty/tq:null))}).`:null,
+        up.some(x=>x.g>0)?`Naik paling tinggi vs ${MON3[pm-1]}: `+up.filter(x=>x.g>0).slice(0,3).map(x=>`${x.o.k} (+${Math.round(x.g*100)}%)`).join(', ')+'.':null,
+        up.some(x=>x.g<0)?`Turun paling dalam vs ${MON3[pm-1]}: `+up.filter(x=>x.g<0).slice(-3).reverse().map(x=>`${x.o.k} (${Math.round(x.g*100)}%)`).join(', ')+'.':null,
+        fresh.length?`Baru terjual di ${MON3[mr-1]} (tidak ada di ${MON3[pm-1]}): ${fresh.join(', ')}.`:null,
+        lost.length?`Terjual di ${MON3[pm-1]} tapi tidak di ${MON3[mr-1]}: ${lost.join(', ')}.`:null].filter(x=>x&&!/: \.$/.test(x));
+      if(notes.length)body.append(card('Analisis item marketplace','otomatis dari data di atas',el('ul',{class:'mkt-notes'},...notes.map(t=>el('li',{},t)))));
+    };paint();
+  }).catch(e=>{body.replaceChildren(el('div',{class:'note warn'},el('b',{},'Rincian item marketplace belum tersedia. '),/commercial_mkt_items_v110|PGRST202|404|does not exist/i.test(e.message)?'Pasang MARKETPLACE-ITEM-V110.sql di Supabase (SQL Editor), lalu jalankan Sinkron Moka. Rincian item mulai terisi dari sinkron berikutnya.':e.message));});
+}
 function renderMkt(){
   parkFilters();
   const p=$('#p-mkt'); p.innerHTML='';
@@ -5831,6 +5932,7 @@ function renderMkt(){
     tl.append(tile(ch,compact(s),t>0?`target ${compact(t)} · GAP ${compact(s-t)}`:(s>0?'target belum diisi (lihat bawah)':'belum ada data pada periode ini'),t>0?s/t:null));
   });
   p.append(tl);
+  mktCompareV110(p,m1,m2,chs);
 
   /* ringkasan + analisis per channel */
   const sumHeads=[H('CHANNEL',{s:1}),H('SALES',{r:1}),H('TARGET',{r:1}),H('ACHIEV',{r:1}),H('GAP',{r:1}),H('TRANSAKSI',{r:1}),H('AOV',{r:1}),
@@ -5882,6 +5984,7 @@ function renderMkt(){
         (py>0?`Dibanding ${S.year-1}: ${s>=py?'naik':'turun'} ${pct(Math.abs((s-py)/py),0)}.`:`Belum ada pembanding ${S.year-1}.`))));
   });
   if(notes.length) p.append(card('Analisis marketplace','dihitung otomatis dari data pada filter aktif',el('div',{style:'display:flex;flex-direction:column;gap:9px'},...notes)));
+  if(!S.demo&&S.key) mktItemsCardV110(p,m1,m2);
 
   /* per toko x channel — round 22: tambah kolom TARGET & ACHIEV per channel per toko (dari target yang
      diisi di kartu "Target marketplace per Toko Offline" di bawah), supaya kelihatan toko mana yang
@@ -7245,7 +7348,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 
 <script src="price-list-v24.js?v=26"></script>
 <script src="price-list-catalog-v26.js?v=109"></script>
-<script src="price-list-ui-v24.js?v=109"></script>
+<script src="price-list-ui-v24.js?v=110"></script>
 <script src="member-v27.js?v=34"></script>
 <script src="member-ui-v27.js?v=37"></script>
 <script src="commercial-v28.js?v=109"></script>
@@ -7255,7 +7358,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="member-analytics-v39.js?v=75"></script>
 <script src="table-csv-v39.js?v=50"></script>
 <script src="member-profiling-moka-v40.js?v=109"></script>
-<script src="tables-v40.js?v=51"></script>
+<script src="tables-v40.js?v=110"></script>
 
 <script src="egress-v44.js?v=64"></script>
 <script src="sssg-mtd-v49.js?v=51"></script>
