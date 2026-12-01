@@ -13,7 +13,11 @@ Tidak ada data pelanggan/member di file ini (file repo bersifat publik).
 
 Env: SUPABASE_URL, SUPABASE_KEY (service key dari GitHub Secrets). Opsional: POI_RADIUS (m), POI_ONLY (nama toko).
 """
-import json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import functools, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+print = functools.partial(print, flush=True)  # log langsung tampil di GitHub Actions (tidak terlihat "macet")
+START = time.time()
+POI_BUDGET = int(os.environ.get("POI_BUDGET_MIN", "18")) * 60     # batas waktu ambil data OSM
+TOTAL_BUDGET = int(os.environ.get("TOTAL_BUDGET_MIN", "35")) * 60  # batas total (termasuk rute)
 from datetime import datetime, timezone, timedelta
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +36,7 @@ GROUPS = [
     ("toko", lambda a: f'nwr{a}["shop"~"^(clothes|fashion|boutique|department_store|mall)$"];nwr{a}["amenity"="marketplace"];'),
     ("sablon", lambda a: f'nwr{a}["shop"~"^(tailor|copyshop|printing|sewing)$"];nwr{a}["craft"~"^(tailor|printer|dressmaker|sewing|screen_printer)$"];'),
     ("edu", lambda a: f'nwr{a}["amenity"~"^(university|college|school)$"];'),
-    ("nama", lambda a: f'nwr{a}["name"~"sablon|konveksi|konfeksi|screen print|digital print|percetakan|bordir|JNE|J&T|SiCepat|Ninja Xpress|Lion Parcel|AnterAja|TIKI|Wahana|ID Express|SPX",i];'),
+    ("nama", lambda a: f'nwr{a}[~"^(shop|craft|office|amenity)$"~"."]["name"~"sablon|konveksi|konfeksi|screen print|digital print|percetakan|bordir|JNE|J&T|SiCepat|Ninja Xpress|Lion Parcel|AnterAja|TIKI|Wahana|ID Express|SPX",i];'),
 ]
 COURIER = re.compile(r"jne|j\s*&\s*t|sicepat|ninja|lion ?parcel|anteraja|tiki|wahana|id ?express|spx|shopee ?express|pos ?indonesia|kantor pos|dakota|indah ?cargo|jnt", re.I)
 SABLON_N = re.compile(r"sablon|konveksi|konfeksi|screen ?print|digital ?print|percetakan|printing|dtf|bordir|jahit|tailor|garmen", re.I)
@@ -146,45 +150,143 @@ def store_points():
     return out
 
 
-def overpass(query, start):
+def overpass(query, start, timeout=100):
+    """Satu kali coba per server (4 server), jeda singkat. Tidak lagi menunggu berlipat-lipat."""
     last = None
-    for attempt in range(len(OVERPASS) * 2):
+    for attempt in range(len(OVERPASS)):
         url = OVERPASS[(start + attempt) % len(OVERPASS)]
+        t0 = time.time()
         try:
-            j = http(url, data=urllib.parse.urlencode({"data": query}).encode(), headers={"Content-Type": "application/x-www-form-urlencoded"}, timeout=120)
-            if j.get("remark") and re.search(r"runtime error|timed out", j["remark"], re.I) and not j.get("elements"):
+            j = http(url, data=urllib.parse.urlencode({"data": query}).encode(), headers={"Content-Type": "application/x-www-form-urlencoded"}, timeout=timeout)
+            if j.get("remark") and re.search(r"runtime error|timed out|out of memory", j["remark"], re.I) and not j.get("elements"):
                 raise RuntimeError(j["remark"][:120])
+            print(f"    {url.split('/')[2]}: {len(j.get('elements') or [])} objek, {time.time()-t0:.1f} dtk")
             return j.get("elements") or []
         except Exception as e:
             last = e
-            print(f"  retry {url}: {e}")
-            time.sleep(8 + attempt * 6)
+            print(f"    {url.split('/')[2]} gagal ({time.time()-t0:.0f} dtk): {str(e)[:100]}")
+            time.sleep(5)
     raise RuntimeError(f"Overpass gagal: {last}")
 
 
+def bbox(ll, r):
+    """Kotak batas (lebih cepat diproses Overpass daripada 'around'); jarak disaring ulang di Python."""
+    dlat = r / 111320
+    dlon = r / (111320 * max(0.2, math.cos(math.radians(ll[0]))))
+    return f"({ll[0]-dlat:.5f},{ll[1]-dlon:.5f},{ll[0]+dlat:.5f},{ll[1]+dlon:.5f})"
+
+
+def elements_to_items(els, ll, seen):
+    for e in els:
+        t = e.get("tags") or {}
+        cat = classify(t)
+        if not cat:
+            continue
+        if e["type"] == "node":
+            p = [e.get("lat"), e.get("lon")]
+        elif e.get("center"):
+            p = [e["center"]["lat"], e["center"]["lon"]]
+        else:
+            continue
+        if km(ll, p) * 1000 > RADIUS:
+            continue
+        iid = e["type"][0] + str(e["id"])
+        if iid in seen:
+            continue
+        addr = " ".join(x for x in (t.get("addr:street"), t.get("addr:housenumber")) if x)
+        seen[iid] = [iid, cat, t.get("name") or t.get("brand") or t.get("operator") or "", round(p[0], 6), round(p[1], 6), addr]
+
+
 def fetch_store(ll):
-    a = f"(around:{RADIUS},{ll[0]},{ll[1]})"
+    b = bbox(ll, RADIUS)
     seen = {}
-    for i, (gid, f) in enumerate(GROUPS):
-        els = overpass(f"[out:json][timeout:90];({f(a)});out center tags;", i)
+    # 1 query gabungan per toko (cepat); bila gagal/timeout baru dipecah per kelompok
+    union = "".join(f(b) for _, f in GROUPS)
+    try:
+        elements_to_items(overpass(f"[out:json][timeout:90][maxsize:268435456];({union});out center tags qt;", 0), ll, seen)
+    except Exception as e:
+        print("   query gabungan gagal, dipecah per kelompok:", str(e)[:80])
+        for i, (gid, f) in enumerate(GROUPS):
+            try:
+                elements_to_items(overpass(f"[out:json][timeout:60];({f(b)});out center tags qt;", i + 1, timeout=75), ll, seen)
+            except Exception as e2:
+                print(f"   kelompok {gid} dilewati:", str(e2)[:80])
+            time.sleep(2)
+    return sorted(seen.values(), key=lambda x: (x[1], x[2]))
+
+
+# ---------- V107: terminal bus & pelabuhan di sekitar toko (OpenStreetMap) ----------
+HUB_R = {"bus": 45000, "port": 90000}
+BUS_PREF = ["regional daya", "malengkeri", "mamboro", "puwatu", "malalayang", "karombasan", "paal 2", "sungai kunjang", "samarinda seberang",
+            "lempake", "dangerakko", "bolu", "petta ponggawae", "pekkabata", "sungguminasa", "pallangga"]
+PORT_PREF = ["soekarno", "paotere", "pantoloan", "taipa", "bungkutoko", "nusantara kendari", "kendari", "manado", "bitung", "samarinda", "palaran",
+             "tanjung ringgit", "bajoe", "kolaka", "majene", "polewali", "bone", "makassar new port"]
+
+
+def hub_query(b):
+    return (f'nwr{b}["amenity"="bus_station"];nwr{b}["public_transport"="station"]["bus"="yes"];'
+            f'nwr{b}["amenity"="ferry_terminal"];nwr{b}["landuse"="port"]["name"];nwr{b}["industrial"="port"]["name"];'
+            f'nwr{b}["harbour"]["name"];nwr{b}["seamark:type"="harbour"]["name"];nwr{b}["name"~"^(Pelabuhan|Dermaga|Terminal Penumpang)",i];')
+
+
+def hub_kind(t):
+    n = (t.get("name") or "").lower()
+    if t.get("aeroway") or "bandara" in n or "airport" in n:
+        return None
+    if t.get("amenity") == "ferry_terminal" or t.get("landuse") == "port" or t.get("industrial") == "port" or t.get("harbour") \
+            or t.get("seamark:type") == "harbour" or re.match(r"^(pelabuhan|dermaga|terminal penumpang)", n):
+        return "port"
+    if t.get("amenity") == "bus_station" or (t.get("public_transport") == "station" and t.get("bus") == "yes"):
+        return "bus"
+    return None
+
+
+def fetch_hubs(stores):
+    """Kumpulkan terminal bus & pelabuhan sekali per wilayah (gabungan kotak semua toko yang berdekatan)."""
+    hubs = {"bus": {}, "port": {}}
+    done = []
+    for v in stores:
+        if any(km(v["ll"], d) < 25 for d in done):
+            continue
+        done.append(v["ll"])
+        b = bbox(v["ll"], HUB_R["port"])
+        try:
+            els = overpass(f"[out:json][timeout:90];({hub_query(b)});out center tags qt;", 1)
+        except Exception as e:
+            print("   hub gagal:", str(e)[:80])
+            continue
         for e in els:
             t = e.get("tags") or {}
-            cat = classify(t)
-            if not cat:
+            k = hub_kind(t)
+            name = (t.get("name") or "").strip()
+            if not k or not name:
                 continue
-            if e["type"] == "node":
-                p = [e.get("lat"), e.get("lon")]
-            elif e.get("center"):
-                p = [e["center"]["lat"], e["center"]["lon"]]
-            else:
+            p = [e.get("lat"), e.get("lon")] if e["type"] == "node" else ([e["center"]["lat"], e["center"]["lon"]] if e.get("center") else None)
+            if not p:
                 continue
-            iid = e["type"][0] + str(e["id"])
-            if iid in seen:
+            # gabungkan objek bernama sama yang berdekatan (gedung + area pelabuhan)
+            dup = next((h for h in hubs[k].values() if h["name"].lower() == name.lower() and km(h["ll"], p) < 2), None)
+            if dup:
+                if e["type"] != "node" and dup.get("node"):
+                    dup.update({"ll": [round(p[0], 6), round(p[1], 6)], "node": False})
                 continue
-            addr = " ".join(x for x in (t.get("addr:street"), t.get("addr:housenumber")) if x)
-            seen[iid] = [iid, cat, t.get("name") or t.get("brand") or t.get("operator") or "", round(p[0], 6), round(p[1], 6), addr]
-        time.sleep(4)
-    return sorted(seen.values(), key=lambda x: (x[1], x[2]))
+            sub = "Penyeberangan (ferry)" if t.get("amenity") == "ferry_terminal" or t.get("ferry") == "yes" else ("Pelabuhan" if k == "port" else "Terminal bus")
+            hubs[k][e["type"][0] + str(e["id"])] = {"id": e["type"][0] + str(e["id"]), "name": name, "ll": [round(p[0], 6), round(p[1], 6)], "sub": sub, "node": e["type"] == "node"}
+        time.sleep(3)
+    out = {k: [{x: h[x] for x in ("id", "name", "ll", "sub")} for h in v.values()] for k, v in hubs.items()}
+    print(f"  terminal bus: {len(out['bus'])}, pelabuhan: {len(out['port'])}")
+    return out
+
+
+def pick_hubs(hubs, ll, kind, n=3):
+    pref = BUS_PREF if kind == "bus" else PORT_PREF
+    cand = [h for h in hubs.get(kind, []) if km(h["ll"], ll) * 1000 <= HUB_R[kind]]
+    def score(h):
+        nm = h["name"].lower()
+        bonus = -30 if any(p in nm for p in pref) else 0
+        bonus += -8 if (kind == "bus" and "terminal" in nm) or (kind == "port" and ("pelabuhan" in nm or "port" in nm)) else 0
+        return km(h["ll"], ll) + bonus
+    return sorted(cand, key=score)[:n]
 
 
 OSRMS = ["https://router.project-osrm.org", "https://routing.openstreetmap.de/routed-car"]
@@ -268,7 +370,7 @@ def rev(r):
     return x
 
 
-def build_routes(pts):
+def build_routes(pts, hubs=None):
     """Rute jalan antar semua toko + toko ↔ bandara terdekat (dari terminal penumpang)."""
     terms, routes = {}, {}
     aps = airports()
@@ -290,7 +392,16 @@ def build_routes(pts):
         pick = [a for i2, a in enumerate(near) if i2 < 2 or a["code"] == "UPG"][:3]
         for a in pick:
             pairs.append((terms.get(a["code"], a["ll"]), s1["ll"]))
+        for kind in ("bus", "port"):
+            for h in pick_hubs(hubs or {}, s1["ll"], kind):
+                pairs.append((h["ll"], s1["ll"]))
+    print(f"  menghitung {len(pairs)} rute…")
     for n, (a, b) in enumerate(pairs):
+        if time.time() - START > TOTAL_BUDGET:
+            print(f"  batas waktu tercapai, {len(pairs)-n} rute dilewati (dihitung langsung di aplikasi)")
+            break
+        if n and n % 20 == 0:
+            print(f"  {n}/{len(pairs)} rute")
         key = k5(a) + "|" + k5(b)
         if key in routes:
             continue
@@ -318,8 +429,14 @@ def main():
         except Exception:
             old = {}
     stores, failed = {}, []
-    for k, v in sorted(pts.items()):
-        print(f"{v['name']} {v['ll']}")
+    for n, (k, v) in enumerate(sorted(pts.items())):
+        print(f"[{n+1}/{len(pts)}] {v['name']} {v['ll']}")
+        if time.time() - START > POI_BUDGET:
+            print("  batas waktu ambil data tercapai — pakai data lama untuk toko ini")
+            if k in old:
+                stores[k] = old[k]
+            failed.append(v["name"])
+            continue
         try:
             items = fetch_store(v["ll"])
             stores[k] = {"name": v["name"], "ll": v["ll"], "items": items}
@@ -337,23 +454,41 @@ def main():
         print("Tidak ada data yang bisa disimpan.")
         return 1
     wita = datetime.now(timezone.utc) + timedelta(hours=8)
-    terms, routes = ({}, {})
-    if not only and os.environ.get("POI_ROUTES", "1") != "0":
-        try:
-            terms, routes = build_routes(pts)
-        except Exception as e:
-            print("WARN rute:", e)
-    if not routes and os.path.exists(OUT):
+    terms, routes, hubs = ({}, {}, {})
+    prev = {}
+    if os.path.exists(OUT):
         try:
             prev = json.load(open(OUT, encoding="utf-8"))
-            terms, routes = prev.get("terminals", {}), prev.get("routes", {})
         except Exception:
-            pass
+            prev = {}
+    if not only:
+        print("Terminal bus & pelabuhan…")
+        try:
+            hubs = fetch_hubs(list(pts.values()))
+        except Exception as e:
+            print("WARN hub:", e)
+        if not hubs.get("bus") and not hubs.get("port"):
+            hubs = prev.get("hubs", {})
+    if not only and os.environ.get("POI_ROUTES", "1") != "0":
+        print("Rute jalan (OSRM)…")
+        try:
+            terms, routes = build_routes(pts, hubs)
+        except Exception as e:
+            print("WARN rute:", e)
+    if prev:
+        # rute lama tetap dipakai untuk pasangan yang belum sempat dihitung
+        for k_, v_ in (prev.get("routes") or {}).items():
+            routes.setdefault(k_, v_)
+        for k_, v_ in (prev.get("terminals") or {}).items():
+            terms.setdefault(k_, v_)
+        if only:
+            hubs = prev.get("hubs", {})
     doc = {"generated": wita.strftime("%Y-%m-%d %H:%M WITA"), "radius": RADIUS,
            "source": "© OpenStreetMap contributors (ODbL) via Overpass API; rute: OSRM", "stores": stores,
-           "terminals": terms, "routes": routes}
+           "terminals": terms, "routes": routes, "hubs": hubs}
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, separators=(",", ":"))
+    print(f"Selesai dalam {(time.time()-START)/60:.1f} menit.")
     print(f"Tersimpan {OUT}: {len(stores)} toko, {sum(len(s['items']) for s in stores.values())} tempat. Gagal: {failed or '-'}")
     return 0
 

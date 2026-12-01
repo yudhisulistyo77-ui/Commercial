@@ -220,7 +220,7 @@ function paintBell(){if(!S||!S.key)return;const ev=upcoming(30),hot=ev.filter(ur
  strip.replaceChildren(el('span',{class:'hd-strip-ic'},'⏰'),el('span',{},el('b',{},hot.length+' event perlu disiapkan: '),first+(hot.length>3?' · +'+(hot.length-3)+' lainnya':'')),el('button',{class:'btn sm',type:'button',onclick:openAlarm},'Lihat'),el('button',{class:'btn sm hd-x',type:'button','aria-label':'Tutup pengingat hari ini',onclick:()=>{try{localStorage.setItem(key,'1');}catch(e){}strip.remove();}},'✕'));}
 H.paintBell=paintBell;
 function bellLoop(){try{paintBell();}catch(e){}}
-loadAuto().then(bellLoop);setInterval(bellLoop,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)bellLoop();});
+loadAuto().then(bellLoop);for(const t of [1500,4000,9000,16000])setTimeout(bellLoop,t);setInterval(bellLoop,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)bellLoop();});
 document.head.append(el('style',{id:'holiday-v104'},`.hd-v104{margin-top:14px;padding:16px}.hd-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}.hd-head h2{margin:0;font-size:17px}.hd-head p{margin:4px 0 0;font-size:12px;max-width:760px}
 .hd-f{display:flex;gap:6px;flex-wrap:wrap}.hd-list{display:grid;gap:8px}
 .hd-card{display:grid;grid-template-columns:64px 1fr;gap:12px;border:1px solid var(--ring);border-radius:14px;padding:10px 12px;background:var(--surface)}.hd-card.rel3{border-left:4px solid #dc2626}.hd-card.rel2{border-left:4px solid #f59e0b}.hd-card.rel1{border-left:4px solid var(--ring)}

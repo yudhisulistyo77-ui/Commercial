@@ -57,7 +57,7 @@ const GROUPS=[
  {id:'toko',t:'Toko pakaian & pusat belanja',f:a=>`nwr${a}["shop"~"^(clothes|fashion|boutique|department_store|mall)$"];nwr${a}["amenity"="marketplace"];`},
  {id:'sablon',t:'Sablon, percetakan & penjahit',f:a=>`nwr${a}["shop"~"^(tailor|copyshop|printing|sewing)$"];nwr${a}["craft"~"^(tailor|printer|dressmaker|sewing|screen_printer)$"];`},
  {id:'edu',t:'Kampus & sekolah',f:a=>`nwr${a}["amenity"~"^(university|college|school)$"];`},
- {id:'nama',t:'Nama usaha (sablon/konveksi/ekspedisi)',f:a=>`nwr${a}["name"~"sablon|konveksi|konfeksi|screen print|digital print|percetakan|bordir|JNE|J&T|SiCepat|Ninja Xpress|Lion Parcel|AnterAja|TIKI|Wahana|ID Express|SPX",i];`}];
+ {id:'nama',t:'Nama usaha (sablon/konveksi/ekspedisi)',f:a=>`nwr${a}[~"^(shop|craft|office|amenity)$"~"."]["name"~"sablon|konveksi|konfeksi|screen print|digital print|percetakan|bordir|JNE|J&T|SiCepat|Ninja Xpress|Lion Parcel|AnterAja|TIKI|Wahana|ID Express|SPX",i];`}];
 function classify(t){const n=t.name||t.brand||'',sh=t.shop||'',am=t.amenity||'',of=t.office||'',cr=t.craft||'';
  if(SABLON_N.test(n)||/^(tailor|copyshop|printing|sewing)$/.test(sh)||cr)return 'sablon';
  if(COURIER.test(n)||sh==='courier'||/^(courier|logistics)$/.test(of)||am==='post_office')return 'eksp';
@@ -83,14 +83,15 @@ async function overpass(query,start){let last;for(let n=0;n<OVERPASS.length;n++)
  throw last||Error('Overpass');}
 /* query langsung, bertahap per kelompok; onPart dipanggil tiap kelompok selesai */
 async function osmLive(ll,r,onPart,skipEdu){const k=ll.map(v=>v.toFixed(4)).join(',')+'@'+r,c=cacheGet(k);if(c){onPart(c,GROUPS.length,GROUPS.length,[]);return c;}
- const a=`(around:${r},${ll[0]},${ll[1]})`,seen=new Map(),errs=[];let done=0;
- await Promise.all(GROUPS.map(async(g,i)=>{try{const els=await overpass(`[out:json][timeout:25];(${g.f(a)});out center tags;`,i);for(const it of fromElements(els))if(!seen.has(it.id))seen.set(it.id,it);}catch(e){errs.push(g.t+': '+e.message);}
+ /* kotak batas (lebih cepat dari 'around'); jarak disaring ulang saat ditampilkan */
+ const dl=r/111320,dn=r/(111320*Math.max(0.2,Math.cos(ll[0]*Math.PI/180))),a=`(${(ll[0]-dl).toFixed(5)},${(ll[1]-dn).toFixed(5)},${(ll[0]+dl).toFixed(5)},${(ll[1]+dn).toFixed(5)})`,seen=new Map(),errs=[];let done=0;
+ await Promise.all(GROUPS.map(async(g,i)=>{try{const els=await overpass(`[out:json][timeout:25];(${g.f(a)});out center tags qt;`,i);for(const it of fromElements(els))if(!seen.has(it.id))seen.set(it.id,it);}catch(e){errs.push(g.t+': '+e.message);}
   done++;onPart([...seen.values()],done,GROUPS.length,errs);}));
  const out=[...seen.values()];if(!errs.length)cacheSet(k,out);return out;}
 async function osm(ll,r,key,onPart){const sh=await shared(),hit=sharedFor(sh,key,ll,r);P.sharedHit=!!hit;if(hit){const items=hit.items.filter(x=>km(ll,x.ll)*1000<=r*1.02);onPart&&onPart(items,1,1,[],hit.date);return items;}
  return osmLive(ll,r,onPart||(()=>{}));}
 P.refreshLive=()=>{P.forceLive=true;run();};
-P.sharedData=()=>shared();
+P.sharedData=()=>shared();P.overpass=q=>overpass(q,0);
 
 /* ---------- gambar & panel ---------- */
 const icon=(c,big,exact=true)=>L.divIcon({className:'poi-pin',iconSize:[24,24],iconAnchor:[12,12],html:`<div class="poi-i${big?' big':''}${exact?'':' approx'}" style="--c:${CATS[c].c}">${CATS[c].ic}</div>`});

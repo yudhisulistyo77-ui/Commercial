@@ -292,6 +292,36 @@ function personCallout(K,x,y,z,name,role,roleC,dotC,line,w){const [lx,ly]=K.P(x,
  return `<g class="of3-call of3-person" transform="translate(${(lx-w/2).toFixed(1)} ${(ly-50).toFixed(1)})"><line x1="${w/2}" y1="42" x2="${w/2}" y2="52" class="of3-stem"/><rect width="${w}" height="42" rx="10" class="of3-card"/><circle cx="13" cy="14" r="4.5" fill="${dotC}"/><text x="23" y="18" class="of3-t">${esc(name)}</text><rect x="${nx}" y="6.5" width="${rw}" height="15" rx="7.5" fill="${roleC}"/><text x="${nx+rw/2}" y="17.3" text-anchor="middle" class="of3-role">${esc(role)}</text><text x="10" y="33" class="of3-l">${esc(line.length>room?line.slice(0,room-1)+'…':line)}</text></g>`;}
 /* ===== Ruang Analis ===== */
 const MAIN_SEATS={event:[17.2,8.6],sales:[5.6,3.9],stock:[9.6,0.2],sync:[13.6,-3.5],visit:[17.6,-7.2],loss:[9.4,8.1],complain:[13.4,4.4],csl:[17.4,0.7],review:[21.4,-3.0]};
+/* V107 · Obrolan tim otomatis dari laporan: laporan ke Manager, minta cek data antar meja, pengingat yang belum dikerjakan,
+   koordinasi admin toko ↔ SPV, dan balasan. Teks dibangun dari angka laporan nyata (tidak dikarang). */
+const SHORTN=id=>(DESKS.find(d=>d.id===id)||{}).name||id;
+function teamTalk(D){const latest=Object.fromEntries((D.desks||[]).map(r=>[r.desk,r])),M=[],add=(from,to,text,type,ref)=>{if(text)M.push({from,to,text:String(text),type,ref});};
+ const line=id=>{const d=DESKS.find(x=>x.id===id);return d?shortLine(d,latest[id]):'';},has=id=>latest[id]&&isToday(latest[id].run_at);
+ const mainIds=DESKS.filter(d=>!d.soon&&d.id!=='event').map(d=>d.id),storeRows=(D.desks||[]).filter(r=>String(r.desk).startsWith('store-')),pend=(D.tasks||[]).filter(t=>t.status==='pending');
+ /* laporan pagi ke Manager */
+ for(const id of mainIds.filter(has).slice(0,4))add(id,'manager','Laporan hari ini sudah masuk, Pak: '+line(id),'Laporan',id);
+ const okIds=mainIds.filter(has);if(okIds.length)add('manager',okIds[0],'Terima kasih. Tolong pantau terus dan kabari kalau ada yang janggal.','Balasan');
+ /* minta cek data antar meja */
+ const lb=latest.loss?.body||{},sb=latest.stock?.body||{},cb=latest.complain?.body||{},rb=latest.review?.body||{},salb=latest.sales?.body||{};
+ if(latest.loss){add('loss','stock','Bisa cek stok untuk item yang sering loss? '+line('loss'),'Minta cek','loss');add('stock','loss',latest.stock?'Siap, sudah saya cek: '+line('stock'):'Siap, saya cek data stok dulu ya.','Balasan','stock');}
+ if(latest.complain&&latest.csl)add('complain','csl','Komplain: '+line('complain')+'. Tolong cek CSL toko terkait ya.','Minta cek','complain'),add('csl','complain','Oke, CSL: '+line('csl'),'Balasan','csl');
+ if(latest.review)add('review','complain','Google Review: '+line('review')+'. Ada ulasan negatif yang perlu ditindaklanjuti?','Minta cek','review');
+ const low=storeRows.filter(r=>r.body&&r.body.ach_mtd!=null).sort((a,b)=>a.body.ach_mtd-b.body.ach_mtd)[0];
+ if(low)add('sales','visit','MTD terendah '+shortStore(low.body.store||low.title)+' ('+pc(low.body.ach_mtd)+'). Bisa dijadwalkan visit?','Minta cek',low.desk),add('visit','sales',latest.visit?'Baik, '+line('visit'):'Baik, saya masukkan ke jadwal visit.','Balasan','visit');
+ /* koordinasi admin toko ↔ SPV */
+ for(const r of storeRows.filter(r=>(r.body?.issues||[]).length).slice(0,3)){const b=r.body||{},k=spvOfStore(b.store_id,b.store),t=TEAM.spv[k];if(!t)continue;
+  add(r.desk,'spv-'+k,'Pak '+t.name+', '+shortStore(b.store||r.title)+': '+b.issues[0],'Laporan',r.desk);add('spv-'+k,r.desk,'Oke, saya follow up ke kepala toko hari ini 👍','Balasan');}
+ /* pengingat yang belum dikerjakan */
+ for(const id of mainIds.filter(id=>!has(id)&&!(DESKS.find(d=>d.id===id)||{}).local).slice(0,3))add('manager',id,'⏰ Laporan '+SHORTN(id).toLowerCase()+' hari ini belum masuk. Tolong dicek ya.','Pengingat',id);
+ const old=pend.filter(t=>Date.now()-new Date(t.created_at).getTime()>864e5);
+ if(pend.length)add(pend[0].desk||'stock','manager','⏰ '+pend.length+' usulan menunggu ACC'+(old.length?' ('+old.length+' sudah lebih dari 1 hari)':'')+': '+pend[0].title,'Pengingat','tasks');
+ /* event */
+ try{const ev=(eventReport().body.events||[]).filter(e=>e.dd<=14).slice(0,2);for(const e of ev){add('event','stock','📅 '+e.title+' '+(e.dd===0?'hari ini':e.dd+' hari lagi')+' ('+e.stores+'). Mohon siapkan warna '+e.warna.toLowerCase()+'.','Pengingat','event');}
+  if(ev.length)add('stock','event','Siap, saya cek stok warnanya di DC & toko.','Balasan');}catch(e){}
+ if(!M.length)add('manager','sales','Selamat pagi tim! Laporan hari ini belum ada, tunggu sinkron berikutnya ya.','Pengingat');
+ return M;}
+const WHO=id=>id==='manager'?{n:TEAM.manager.name,c:'#2d3a5a',r:'Manager'}:String(id).startsWith('spv-')?{n:TEAM.spv[id.slice(4)]?.name||'SPV',c:TEAM.spv[id.slice(4)]?.color||'#475569',r:TEAM.spv[id.slice(4)]?.role||'SPV'}:String(id).startsWith('store-')?{n:'Admin '+id.slice(6).replace(/^\d+$/,'toko'),c:'#64748b',r:'Admin toko'}:{n:SHORTN(id),c:(LOOK[id]||['#64748b'])[0],r:'Karyawan AI'};
+function storeName(D,id){const r=(D.desks||[]).find(x=>x.desk===id);return r?('Admin '+shortStore(r.body?.store||r.title)):WHO(id).n;}
 function officeScene(D){
  const latest=Object.fromEntries((D.desks||[]).map(r=>[r.desk,r])),K=isoKit(30),{P,box,plant,walker,route,room,callout,poly,label,wallX,wallY}=K,mo=moments();
  const W=23,H=20,shift=[-2.2,6.6];
@@ -309,6 +339,10 @@ function officeScene(D){
   if(kind==='peer'&&q)return {say:'Bisa bantu cek data '+nameOf(q.id).replace(/^(Analis|Admin)\s+/,'').toLowerCase()+'?',reply:'Siap, saya cek 👍',at:[q.x-0.55,q.y+1.85],c:q.shirt};
   if(kind==='coffee')return {say:'Ngopi dulu ☕'};if(kind==='printer')return {say:'Cetak laporan 🖨'};return null;};
  const plan=away?{seatA:{},svg:''}:dayPlan(K,people.filter(p=>!pendDesks.includes(p.id)),spots,talk);
+ /* V107: obrolan bergiliran di atas meja (urutannya sama dengan panel "Obrolan tim") */
+ if(!away){const feed=teamTalk(D).filter(m=>m.from==='manager'||people.some(p=>p.id===m.from)),slot=6,TT=Math.max(1,feed.length)*slot;
+  feed.forEach((m,i)=>{const p=people.find(x=>x.id===m.from),at=m.from==='manager'?mgrAt:[p.x-0.55,p.y+1.85],c=m.from==='manager'?'#1e3a8a':p.shirt;
+   plan.svg+=bubble(K,at[0],at[1],1.6,(m.type==='Pengingat'?'':'')+m.text,c,TT,0,i/feed.length+0.0005,(i+0.92)/feed.length);});}
  /* Manager berkeliling ke meja yang perlu perhatian */
  let mgrTrip=null;if(!away){const target=people.find(p=>latest[p.id]&&latest[p.id].status==='warn'&&!pendDesks.includes(p.id))||people.find(p=>p.id==='sales');
   if(target){const to=[target.x-1.6,target.y+2.6];mgrTrip=tripPlan(K,{from:[1.15,2.25],via:[[3.3,2.25],[3.3,to[1]]],to,T:84,begin:31,stay:14,shirt:'#2d3a5a',hair:'#1f1a17',skin:SKIN[1],prop:PROPS.tab(K.k)});
@@ -445,6 +479,18 @@ function sceneEl(D){
  return wrap;
 }
 
+/* ---------- V107: panel Obrolan tim ---------- */
+function feedCard(D){const msgs=teamTalk(D),c=el('section',{class:'card of-feed'}),log=el('div',{class:'of-feed-log',role:'log','aria-live':'off'}),TAG={'Laporan':'lap','Minta cek':'ask','Pengingat':'rem','Balasan':'rep'};
+ const filt=el('select',{'aria-label':'Jenis pesan'},...[['','Semua pesan'],['Laporan','Laporan'],['Minta cek','Minta cek data'],['Pengingat','Pengingat'],['Balasan','Balasan']].map(([v,t])=>el('option',{value:v},t)));
+ const row=m=>{const f=String(m.from).startsWith('store-')?{n:storeName(D,m.from),c:'#64748b',r:'Admin toko'}:WHO(m.from),to=String(m.to).startsWith('store-')?storeName(D,m.to):WHO(m.to).n;
+  return el('div',{class:'of-fm '+(TAG[m.type]||''),tabindex:'0',onclick:()=>{if(m.ref==='event'){window.HOLIDAY104&&HOLIDAY104.openAlarm();return;}const r=(D.desks||[]).find(x=>x.desk===m.ref);if(r&&r.id)openReport(r.id,r);}},
+   el('i',{class:'of-av',style:'background:'+f.c},f.n.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()),
+   el('div',{},el('div',{class:'of-fh'},el('b',{},f.n),el('span',{},' → '+to),el('em',{class:'of-tag'},m.type)),el('p',{},m.text)));};
+ let i=0,timer=null;const show=()=>{const f=filt.value,list=f?msgs.filter(m=>m.type===f):msgs;log.replaceChildren(...list.slice(0,Math.max(1,i)).map(row));if(i<list.length){const ty=el('div',{class:'of-typing'},el('span'),el('span'),el('span'),' '+WHO(list[i]?.from||'manager').n.split(' ')[0]+' sedang mengetik…');log.append(ty);}log.scrollTop=log.scrollHeight;};
+ const tick=()=>{if(!c.isConnected){clearInterval(timer);return;}const f=filt.value,list=f?msgs.filter(m=>m.type===f):msgs;i=i>=list.length+2?1:i+1;show();};
+ filt.onchange=()=>{i=999;show();};
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;if(reduce)i=999;else timer=setInterval(tick,3500);i=reduce?999:1;
+ c.append(el('div',{class:'of-chat-h'},el('div',{},el('h2',{},'🗨️ Obrolan tim'),el('p',{class:'sub'},'Percakapan otomatis antar karyawan AI dari laporan hari ini: laporan ke Manager, minta cek data, pengingat & balasan. Klik pesan untuk membuka laporannya.')),filt),log);show();return c;}
 /* ---------- V106: Asisten AI Kantor (chat) ----------
    Pertanyaan dikirim ke Supabase Edge Function "office-chat" yang memegang GEMINI_API_KEY (tidak pernah ada di browser/repo).
    Function hanya membaca laporan karyawan AI (angka agregat, tanpa nama/HP pelanggan) + event yang dikirim halaman ini.
@@ -485,7 +531,7 @@ function paint(p){
  const metric=(k,v,cls)=>el('div',{class:'of-metric'},el('span',{},k),el('b',{class:cls||null},v));
  p.append(el('div',{class:'of-metrics'},metric('Pekerjaan selesai hari ini',n0(D.today_done||0)),metric('Menunggu persetujuan',n0(D.pending||0),D.pending?'of-tw':''),metric('Meja perlu perhatian',n0(alerts),alerts?'of-tb':'')));
  p.append(sceneEl(D));
- p.append(chatCard(D));
+ p.append(el('div',{class:'of-duo'},feedCard(D),chatCard(D)));
  const grid=el('div',{class:'of-grid'});
  for(const d of DESKS){
   const r=latest[d.id];
@@ -516,7 +562,8 @@ async function load(force){
  paint(p);
 }
 O.show=()=>load(false);O.hide=()=>{clearInterval(O.modeTimer);O.modeTimer=null;O.epoch++;};
-const css=`.of-chat{margin:14px 0;padding:16px}.of-chat-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.of-chat-h h2{margin:0;font-size:17px}.of-chat-h p{margin:4px 0 0;font-size:12px}.of-chat-log{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:12px 0;padding:10px;border:1px solid var(--ring);border-radius:12px;background:var(--surface-2)}.of-msg{display:flex;flex-direction:column;max-width:86%}.of-msg.me{align-self:flex-end;align-items:flex-end}.of-msg .of-bubble{padding:8px 12px;border-radius:14px;font-size:13px;line-height:1.45;background:var(--surface);border:1px solid var(--ring)}.of-msg.me .of-bubble{background:#4f46e5;color:#fff;border-color:#4f46e5}.of-msg.local .of-bubble{border-style:dashed}.of-msg small{font-size:10.5px;margin-top:2px}.of-chat-q{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.of-chat-in{display:flex;gap:8px;align-items:flex-end}.of-chat-in textarea{flex:1;resize:vertical;min-height:44px}
+const css=`.of-duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:14px 0}.of-duo>.card{margin:0}@media(max-width:1000px){.of-duo{grid-template-columns:1fr}}.of-feed{padding:16px}.of-feed-log{height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:10px;border:1px solid var(--ring);border-radius:12px;background:var(--surface-2)}.of-fm{display:grid;grid-template-columns:30px 1fr;gap:8px;padding:8px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--ring);cursor:pointer;animation:offm .35s ease-out}.of-fm:hover{border-color:#6366f1}.of-fm.rem{border-left:4px solid #dc2626}.of-fm.ask{border-left:4px solid #f59e0b}.of-fm.lap{border-left:4px solid #4f46e5}.of-fm.rep{border-left:4px solid #10b981}.of-fm p{margin:2px 0 0;font-size:12.5px;line-height:1.4}.of-av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-size:11px;font-weight:700}.of-fh{font-size:12px;display:flex;gap:4px;align-items:baseline;flex-wrap:wrap}.of-fh span{color:var(--ink-2)}.of-tag{margin-left:auto;font-style:normal;font-size:10px;padding:0 6px;border-radius:999px;background:var(--surface-2)}.of-typing{font-size:11.5px;color:var(--ink-2);display:flex;align-items:center;gap:3px;padding:2px 6px}.of-typing span{width:6px;height:6px;border-radius:50%;background:#94a3b8;animation:oftp 1s infinite}.of-typing span:nth-child(2){animation-delay:.15s}.of-typing span:nth-child(3){animation-delay:.3s}@keyframes oftp{0%,80%,100%{opacity:.3}40%{opacity:1}}@keyframes offm{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.of-fm,.of-typing span{animation:none}}
+.of-chat{margin:14px 0;padding:16px}.of-duo .of-chat-log{height:250px;max-height:none}.of-chat-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.of-chat-h h2{margin:0;font-size:17px}.of-chat-h p{margin:4px 0 0;font-size:12px}.of-chat-log{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:12px 0;padding:10px;border:1px solid var(--ring);border-radius:12px;background:var(--surface-2)}.of-msg{display:flex;flex-direction:column;max-width:86%}.of-msg.me{align-self:flex-end;align-items:flex-end}.of-msg .of-bubble{padding:8px 12px;border-radius:14px;font-size:13px;line-height:1.45;background:var(--surface);border:1px solid var(--ring)}.of-msg.me .of-bubble{background:#4f46e5;color:#fff;border-color:#4f46e5}.of-msg.local .of-bubble{border-style:dashed}.of-msg small{font-size:10.5px;margin-top:2px}.of-chat-q{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.of-chat-in{display:flex;gap:8px;align-items:flex-end}.of-chat-in textarea{flex:1;resize:vertical;min-height:44px}
 .of3-bubt{font:600 10.5px system-ui,sans-serif;fill:#1f2937}.of3-bub rect{filter:drop-shadow(0 1px 2px rgba(0,0,0,.18))}
 .of-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
 .of-metric{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}.of-metric span{font-size:12px;color:var(--ink-2)}.of-metric b{font-size:22px}.of-metric b.of-tw{color:var(--warn,#b7791f)}.of-metric b.of-tb{color:var(--bad,#c0392b)}
