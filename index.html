@@ -793,8 +793,10 @@ html[data-number-mode="full"] .member-ranking-v29 table{min-width:1560px!importa
 <link rel="stylesheet" href="ui-v62.css?v=62">
 <link rel="stylesheet" href="ui-v63.css?v=63">
 <link rel="stylesheet" href="ui-v64.css?v=65">
-<link rel="stylesheet" href="ui-v66.css?v=108">
+<link rel="stylesheet" href="ui-v66.css?v=109">
 <style id="tidy-v108">
+.prg-cat-chip{display:inline-block;margin:2px 4px 2px 0;padding:2px 10px;border-radius:999px;border:1px solid var(--ring);background:var(--surface-2);font:inherit;font-size:12px;font-weight:600;color:var(--accent,#4f46e5);cursor:pointer}.prg-cat-chip:hover{background:color-mix(in srgb,var(--accent,#4f46e5) 10%,var(--surface))}.prg-cat-link{font-weight:600}.prg-sum-modal{max-width:min(1100px,94vw)!important;width:min(1100px,94vw)}
+#p-pricelist .pl-wrap7{overflow:auto!important;max-height:calc(100vh - 110px);border:1px solid var(--ring);border-radius:12px;background:var(--surface)}#p-pricelist .pl-wrap7 thead th{position:sticky;top:0;z-index:2}#p-pricelist .pl-wrap7+.item-pager{margin-top:10px}#p-pricelist .pl-wrap7 tbody td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 0 var(--ring)}#p-pricelist .pl-wrap7 thead th:first-child{left:0;z-index:3}#p-pricelist .pl-v107 td:not(.num){white-space:normal!important;text-overflow:clip!important}#p-pricelist .pl-v107 td small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}#p-pricelist .pl-v107 th{text-overflow:clip!important}
 .page.on .comparison-controls:not(.card .comparison-controls),.page.on .member-filters-v27:not(.card .member-filters-v27){background:var(--surface);border:1px solid var(--ring);border-radius:16px;padding:16px 18px!important;box-shadow:var(--shadow);margin:0!important}
 .page.on .comparison-controls:not(.card .comparison-controls)+.member-filters-v27:not(.card .member-filters-v27){margin-top:12px!important}
 .gap-tidy>*:not(.metric-export-toolbar){margin-top:0!important;margin-bottom:0!important}
@@ -5472,6 +5474,28 @@ async function programCategoryRows(prog,year,m1,m2,o={}){
  if(rows.length>=10001)throw Error('Hasil melebihi 10.000 item. Persempit filter toko/periode.');S.rollCache.set(key+'|raw',rows);const map=new Map();for(const r of rows){const old=map.get(r.category)||{k:r.category,sales:0,qty:0,refunded:0};old.sales+=N(r.sales);old.qty+=N(r.qty);old.refunded+=N(r.refunded);map.set(r.category,old);}const result=[...map.values()].sort((a,b)=>b.sales-a.sales);S.rollCache.set(key,result);return result;
 }
 
+/* V109: klik kategori program → ringkasan item name & warna terlaris (periode & filter toko/brand yang sama) */
+async function programCatSummaryV109(prog,cat,y,m1,m2){
+  const {box}=opsModal('Ringkasan '+cat+' · '+ymLabel(y,m1,m2));box.classList.add('prg-sum-modal');
+  const st=el('p',{class:'sub'},'Memuat item & warna…');box.append(st);
+  try{
+    const only=Array.isArray(prog.items)?new Set(prog.items.filter(it=>it.category===cat).map(it=>String(it.item_name).toUpperCase())):null;
+    const pick=rows=>only&&only.size?rows.filter(r=>only.has(String(r.k).toUpperCase())):rows;
+    const [cur,prev]=await Promise.all([productRollup('product',y,m1,m2,{category:[cat],limit:3000}),productRollup('product',y-1,m1,m2,{category:[cat],limit:3000}).catch(()=>[])]);
+    const rows=pick(cur).filter(r=>r.qty>0||r.sales>0).sort((a,b)=>b.qty-a.qty||b.sales-a.sales),pm=new Map(pick(prev).map(r=>[String(r.k).toUpperCase(),r]));
+    const totQ=rows.reduce((n,r)=>n+r.qty,0),totS=rows.reduce((n,r)=>n+r.sales,0);
+    const colors=colorRowsFromProducts(rows,true).sort((a,b)=>b.qty-a.qty||b.sales-a.sales),pcol=new Map(colorRowsFromProducts(pick(prev),true).map(r=>[r.k,r]));
+    const fmtN=v=>Math.round(v).toLocaleString('id-ID');st.textContent=(only&&only.size?'Item terpilih program · ':'Semua item di kategori · ')+fmtN(rows.length)+' item terjual · '+fmtN(totQ)+' pcs · Rp '+fmtN(totS)+' · dibanding '+(y-1)+' periode sama';
+    const pcs=(a,b)=>b>0?growthPill(a,b):'—';
+    box.append(el('div',{class:'grid g3',style:'margin:8px 0 12px'},tile('Item terjual',int(rows.length),'jenis item dengan penjualan'),tile('Qty',int(totQ),'pcs bersih (setelah refund)'),tile('Sales',compact(totS),'net sales')));
+    box.append(el('h3',{},'Warna terlaris'),mkTable([H('#',{r:1}),H('WARNA',{s:1}),H('QTY',{r:1}),H('PORSI',{r:1}),H('SALES',{r:1}),H('QTY '+(y-1),{r:1}),H('GROWTH QTY',{r:1})],
+      colors.slice(0,30).map((r,i)=>{const o=pcol.get(r.k);return [String(i+1),r.k,int(r.qty),pct(totQ?r.qty/totQ:null),compact(r.sales),o?int(o.qty):'—',pcs(r.qty,o?.qty||0)];})));
+    box.append(el('h3',{style:'margin-top:14px'},'Item name terlaris'),mkTable([H('#',{r:1}),H('ITEM NAME',{s:1}),H('WARNA'),H('QTY',{r:1}),H('PORSI',{r:1}),H('SALES',{r:1}),H('QTY '+(y-1),{r:1}),H('GROWTH QTY',{r:1})],
+      rows.slice(0,60).map((r,i)=>{const o=pm.get(String(r.k).toUpperCase());return [String(i+1),r.k,deriveWarna(r.k)||'—',int(r.qty),pct(totQ?r.qty/totQ:null),compact(r.sales),o?int(o.qty):'—',pcs(r.qty,o?.qty||0)];})));
+    if(rows.length>60)box.append(el('p',{class:'sub'},'Menampilkan 60 item teratas dari '+fmtN(rows.length)+'.'));
+    if(!rows.length)box.append(el('p',{class:'note'},'Belum ada penjualan '+cat+' pada periode & filter ini.'));
+  }catch(e){st.className='note warn';st.textContent='Ringkasan belum bisa dimuat: '+e.message;}
+}
 async function programCategorySales(prog,year,m1,m2){const jobs=[];for(let m=m1;m<=m2;m++)jobs.push(programCategoryRows(prog,year,m,m));return (await Promise.all(jobs)).map(rows=>rows.reduce((n,r)=>n+N(r.sales),0));}
 /* Round 20: target program SEBELUMNYA selalu satu angka blended utk SELURUH program (kunci polos
    "tahun-bulan"), walau programnya punya beberapa kategori — tidak ada cara mengisi target terpisah per
@@ -5559,7 +5583,7 @@ function renderProgram(){
   const mSel=(k,id)=>el('select',{id,onchange:e=>{ S[k]=Number(e.target.value); if(S.programM1>S.programM2){ if(k==='programM1')S.programM2=S.programM1; else S.programM1=S.programM2; } renderProgram(); }},
     MONTHS.map((m,i)=>el('option',{value:String(i+1),selected:S[k]===i+1?'':null},m)));
   const selCard=el('div',{class:'card'});
-  selCard.append(el('header',{},el('h2',{},'Program aktif'),el('span',{class:'sub'},prog.kind==='AOV'?'Program peningkatan AOV':'Kategori: '+prog.categories.join(', '))));
+  selCard.append(el('header',{},el('h2',{},'Program aktif'),el('span',{class:'sub'},prog.kind==='AOV'?'Program peningkatan AOV':['Kategori (klik untuk ringkasan item & warna): ',...prog.categories.map(c=>el('button',{type:'button',class:'prg-cat-chip',title:'Lihat item & warna terlaris '+c,onclick:()=>programCatSummaryV109(prog,c,y3,S.programM1,S.programM2)},c))])));
   selCard.append(el('div',{class:'rowline',style:'flex-wrap:wrap;align-items:flex-end'},
     el('div',{class:'fld',style:'min-width:220px'},el('label',{},'Program'),progSel),
     el('div',{class:'fld'},el('label',{for:'prg-m1'},'Dari bulan'),mSel('programM1','prg-m1')),
@@ -5663,7 +5687,7 @@ function renderProgram(){
         const catTgtY3=c=>activeProductBrands().length&&!activeProductBrands().includes(S.catBrand.get(c))?null:monthsArr.reduce((s,m)=>s+progCatTarget(prog.targets,prog,c,y3,m),0);
         const heads=[H('KATEGORI',{s:1}),...years.map(y=>H(String(y),{r:1})),H(`Δ ${y3} VS ${y2}`,{r:1}),H(`GAP ${y3}-${y2}`,{r:1}),H(`Δ ${y3} VS ${y1}`,{r:1}),H(`GAP ${y3}-${y1}`,{r:1}),H(`TARGET ${y3}`,{r:1}),H(`ACHIEV ${y3}`,{r:1}),H('PORSI '+y3,{r:1})];
         const catRows=prog.categories.map(c=>{ const v=years.map(y=>N(perCatYear[y].get(c))); const t=catTgtY3(c);
-          return [c,...v.map(x=>compact(x)),growthPill(v[2],v[1]),gapTxt(v[2],v[1]),growthPill(v[2],v[0]),gapTxt(v[2],v[0]),compact(t),pillCell(t>0?v[2]/t:null),pct(s3?v[2]/s3:null)]; })
+          return [el('a',{href:'#',class:'prg-cat-link',title:'Ringkasan item & warna',onclick:e=>{e.preventDefault();programCatSummaryV109(prog,c,y3,m1,m2);}},c),...v.map(x=>compact(x)),growthPill(v[2],v[1]),gapTxt(v[2],v[1]),growthPill(v[2],v[0]),gapTxt(v[2],v[0]),compact(t),pillCell(t>0?v[2]/t:null),pct(s3?v[2]/s3:null)]; })
           .sort((ra,rb)=>N(rb[3].props?.['data-v'])-N(ra[3].props?.['data-v']));
         host.append(card('Per kategori',`Rincian sales program per kategori, lengkap target & achievement masing-masing (${years.join('/')})`,
           mkTable(heads,catRows,
@@ -7220,17 +7244,17 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 </script>
 
 <script src="price-list-v24.js?v=26"></script>
-<script src="price-list-catalog-v26.js?v=108"></script>
-<script src="price-list-ui-v24.js?v=108"></script>
+<script src="price-list-catalog-v26.js?v=109"></script>
+<script src="price-list-ui-v24.js?v=109"></script>
 <script src="member-v27.js?v=34"></script>
 <script src="member-ui-v27.js?v=37"></script>
-<script src="commercial-v28.js?v=108"></script>
+<script src="commercial-v28.js?v=109"></script>
 <script src="member-monthly-v37.js?v=38"></script>
 <script src="auth-v58.js?v=69"></script>
 <script src="commercial-v38.js?v=72"></script>
 <script src="member-analytics-v39.js?v=75"></script>
 <script src="table-csv-v39.js?v=50"></script>
-<script src="member-profiling-moka-v40.js?v=108"></script>
+<script src="member-profiling-moka-v40.js?v=109"></script>
 <script src="tables-v40.js?v=51"></script>
 
 <script src="egress-v44.js?v=64"></script>
@@ -7257,9 +7281,9 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="sssg-v86.js?v=86"></script>
 <script src="visit-plan-v86.js?v=87"></script>
 <script src="visit-v87.js?v=96"></script>
-<script src="office-v96.js?v=108"></script>
-<script src="map-v103.js?v=108"></script>
-<script src="map-poi-v104.js?v=108"></script>
-<script src="holiday-v104.js?v=108"></script>
+<script src="office-v96.js?v=109"></script>
+<script src="map-v103.js?v=109"></script>
+<script src="map-poi-v104.js?v=109"></script>
+<script src="holiday-v104.js?v=109"></script>
 </body>
 </html>

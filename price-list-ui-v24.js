@@ -94,9 +94,9 @@ function priceAllPaintV106(body,host,jump,again){
     ...main.map(([c])=>el('td',{class:'num'},k(r.main[c]))),...prog.map(c=>cell(r,c)));})));
  body.append(el('div',{class:'pl-wrap'},tbl));
  /* pas satu layar: ukur tinggi nyata (kepala, baris) lalu sesuaikan jumlah baris per halaman */
- const tr=[...tbl.tBodies[0].rows],avg=tr.length?tr.reduce((a,x)=>a+x.offsetHeight,0)/tr.length:rowH,avail=innerHeight-stickyTopV104()-20,over=(tbl.getBoundingClientRect().bottom-body.getBoundingClientRect().top+4)-avail;
- if((again||0)<3&&tr.length&&(over>4||(over<-avg*1.5&&page.length===size))){const fit=Math.max(5,Math.min(40,size-Math.ceil(over/avg)));if(fit!==size){PL24.fitAll=fit;priceAllPaintV106(body,host,jump,(again||0)+1);return;}}
- if(!PL24.fitAll)PL24.fitAll=size;
+ if(!PL24.rsz){PL24.rsz=1;let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>{const b2=document.querySelector('#p-pricelist .pl-wrap7')?.parentElement;if(b2&&PL24.view==='all')priceAllPaintV107(b2,b2.parentElement);},250);});}
+ /* V109: 100 baris per halaman; pager juga di bawah tabel */
+ body.append(nav.cloneNode(true));[...body.lastChild.querySelectorAll('button')].forEach((bt,i)=>bt.onclick=()=>{f.page+=i?1:-1;priceAllPaintV107(body,host,1);});
  if(jump)priceJumpV104(body);}
 
 /* V107: Price List tanpa rentang harga.
@@ -116,6 +116,8 @@ function rowsV107(docs,filter,progKeys){
    const label=E.norm(g.item),parts=label.split(/\s*·\s*/),size=(parts.length>1?parts[parts.length-1]:(label.match(/(?:^|\s)((?:XXS|XS|S|M|L|[2-9]?XL|XXL)(?:\/\S+)?|\d{2})$/)||[])[1])||'STANDAR',variant=(parts.length>1?parts.slice(0,-1).join(' · '):label.replace(size,'').trim())||'';
    if(q&&!E.norm([d.city,d.outlet,g.category,g.brand,label].join(' ')).includes(q))continue;
    const v={};(g.prices||[]).forEach((x,i)=>{if(x==null||!cols[i])return;const c=cols[i];if(c.main){if(v['m:'+c.main]==null)v['m:'+c.main]=x;}else if(x>0){const k=progKeyV106(c.name);if(progKeys.has(k)&&v['p:'+k]==null)v['p:'+k]=x;}});
+   /* V109: item yang hanya punya harga program (belum aktif) tetap ditampilkan, bukan dibuang */
+   if(!Object.keys(v).length)(g.prices||[]).forEach((x,i)=>{const c=cols[i];if(!c||c.main||!(x>0))return;const k=progKeyV106(c.name);if(!PROG_SKIP_V106.test(k)&&v['p:'+k]==null)v['p:'+k]=x;});
    if(!Object.keys(v).length)continue;
    const fk=JSON.stringify([g.category,g.brand,variant]);if(!fam.has(fk))fam.set(fk,{category:g.category,brand:g.brand,variant,cities:new Map()});
    const F=fam.get(fk);if(!F.cities.has(d.city))F.cities.set(d.city,new Map());const cm=F.cities.get(d.city);if(!cm.has(size))cm.set(size,v);}}
@@ -142,28 +144,29 @@ function priceUpdatedV107(){const st=S.settings||{},ts=[];for(const d of PL24.do
  const day=v=>{try{return new Date(v).toLocaleDateString('id-ID',{timeZone:'Asia/Makassar',day:'numeric',month:'long',year:'numeric'});}catch{return v;}};const parts=[];const asOf=st.commercial_price_last_checked_v45||last;if(asOf)parts.push('Harga berlaku per '+day(asOf));if(st.commercial_price_last_updated_v45)parts.push('Harga terakhir berubah '+fmt(st.commercial_price_last_updated_v45));else if(last)parts.push('Data harga diperbarui '+fmt(last));
  if(st.commercial_price_last_checked_v45)parts.push('ditarik dari Moka '+fmt(st.commercial_price_last_checked_v45));return parts.join(' · ')||'Waktu update harga belum tercatat (menunggu sinkron Moka berikutnya)';}
 function priceAllPaintV107(body,host,jump,again){
- if(!PL24.active){body.replaceChildren(el('p',{class:'sub'},'Memeriksa program yang masih aktif…'));activeProgramsV106().then(()=>priceAllPaintV107(body,host,jump,again));return;}
- const f=PL24.filter,A=PL24.active;
+ /* V109: tabel langsung tampil; status program aktif menyusul tanpa menahan tabel */
+ if(!PL24.active&&!PL24.activeWait){PL24.activeWait=1;activeProgramsV106().then(()=>{PL24.activeWait=0;if(body.isConnected)priceAllPaintV107(body,host);});}
+ const f=PL24.filter,A=PL24.active||{ok:false,map:new Map(),pending:true};
  /* program: kumpulkan nama kolom dari semua dokumen */
  const names=new Map();for(const d of PL24.docs||[])for(const c of d.data.columns.map(PRICE_CATALOG.colKey))if(c&&!c.main&&c.name){const k=progKeyV106(c.name);if(PROG_SKIP_V106.test(k))continue;if(!names.has(k))names.set(k,c.name);}
  const keys=new Set([...names.keys()].filter(k=>!A.ok||A.map.has(k)||f.showInactive));
  const {rows,cityOutlets,allCities}=rowsV107(PL24.docs||[],f,keys);
  const used=new Map();for(const r of rows)for(const k of Object.keys(r.prog))used.set(k,(used.get(k)||0)+1);
  let prog=[...used.keys()].map(k=>({k,name:(A.map.get(k)?.name)||names.get(k)||k,on:!A.ok||A.map.has(k),trx:A.map.get(k)?.trx||0,n:used.get(k)})).sort((a,b)=>(b.on-a.on)||(b.trx-a.trx)||(b.n-a.n)||a.name.localeCompare(b.name));
- const rowH=innerWidth<820?64:44,size=PL24.fitAll||priceFitRowsV104(body,rowH,PL24.fitUsed||200),pages=Math.max(1,Math.ceil(rows.length/size));f.page=Math.max(0,Math.min(f.page,pages-1));
+ const rowH=innerWidth<820?64:44,size=100,pages=Math.max(1,Math.ceil(rows.length/size));f.page=Math.max(0,Math.min(f.page,pages-1));
  const k=v=>v==null?'—':v===0?'0':v>=1000?(v/1000).toLocaleString('id-ID',{maximumFractionDigits:1})+'rb':String(v),page=rows.slice(f.page*size,f.page*size+size);
  const progAll=prog;prog=prog.filter(c=>page.some(r=>r.prog[c.k]!=null));
  const tog=(key,label)=>{const c=el('input',{type:'checkbox'});c.checked=!!f[key];c.onchange=()=>{f[key]=c.checked;f.page=0;PL24.fitAll=0;priceAllPaintV107(body,host);};return el('label',{class:'price-only-v103'},c,' '+label);};
  const nav=el('div',{class:'item-pager'},el('span',{},rows.length.toLocaleString('id-ID')+' baris · '+allCities.length+' kota · '+progAll.length+' program'+(A.ok?' aktif':'')+' · hal. '+(f.page+1)+' / '+pages),el('button',{class:'btn sm',disabled:f.page===0?'':null,onclick:()=>{f.page--;priceAllPaintV107(body,host,1);}},'Sebelumnya'),el('button',{class:'btn sm',disabled:f.page+1===pages?'':null,onclick:()=>{f.page++;priceAllPaintV107(body,host,1);}},'Berikutnya'));
  const mksOut=[...(cityOutlets.get(BASE_CITY_V107)||[])].map(o=>String(o).replace(/TIGALAPAN\s*KAOS|TIGALAPANKAOS/,'TK')).join(', ');
- const note=A.ok?'Kolom program = Sales Type yang ada transaksinya '+A.label+'.':'Status aktif program belum terbaca — semua program ditampilkan.';
+ const note=A.ok?'Kolom program = Sales Type yang ada transaksinya '+A.label+'.':A.pending?'Memeriksa program yang masih aktif… (sementara semua program ditampilkan)':'Status aktif program belum terbaca — semua program ditampilkan.';
  body.replaceChildren(el('div',{class:'pl-head'},el('div',{},el('h2',{},'PRICE LIST'),el('p',{class:'pl-upd'},'🕒 '+priceUpdatedV107()),
    el('p',{class:'sub'},'Makassar = semua toko di Makassar'+(mksOut?' ('+mksOut+')':'')+'. Kota luar yang harganya sama ikut disebut di baris Makassar; yang berbeda tampil sendiri. Satu baris = satu harga pasti. Harga dalam ribuan (rb). '+note)),
    el('div',{class:'pl-toggles'},tog('onlyPromo','Hanya yang ada program'),tog('onlyDiff','Hanya yang harganya beda antar kota'),tog('showInactive','Tampilkan program tidak aktif'))),nav);
  const main=[['dasar','Dasar'],['member','Member'],['ecer','Retail'],['g6','>6 pcs'],['g12','>12 pcs'],['g36','>36 pcs']];
  const pretty=n=>String(n).replace(/\s+B2C$/i,'').toLowerCase().replace(/(^|[\s>])\S/g,c=>c.toUpperCase());
  /* lebar kolom rapat: dikecilkan bertahap agar muat lebar layar; bila tetap tidak muat baru bisa digeser */
- const W={city:190,prod:140,size:110,main:68,prog:74},MIN={city:140,prod:104,size:84,main:50,prog:56},availW=Math.max(600,(body.clientWidth||host.clientWidth||1100)-4);
+ const W={city:190,prod:140,size:110,main:68,prog:74},MIN={city:140,prod:110,size:84,main:62,prog:60},availW=Math.max(600,(body.clientWidth||host.clientWidth||document.querySelector('#p-pricelist')?.clientWidth||1100)-4);
  const sum=()=>W.city+W.prod+W.size+W.main*main.length+W.prog*prog.length;
  if(sum()>availW){const need=sum()-availW,room={city:W.city-MIN.city,prod:W.prod-MIN.prod,size:W.size-MIN.size,main:(W.main-MIN.main)*main.length,prog:(W.prog-MIN.prog)*prog.length},tot=Object.values(room).reduce((a,b)=>a+b,0),f0=Math.min(1,need/tot);
   W.city-=room.city*f0;W.prod-=room.prod*f0;W.size-=room.size*f0;W.main-=(W.main-MIN.main)*f0;W.prog-=(W.prog-MIN.prog)*f0;}
@@ -177,7 +180,9 @@ function priceAllPaintV107(body,host,jump,again){
   if(r.all)return el('td',{title:r.cities.map(capV107).join(', ')},el('b',{},'Semua kota'),el('small',{class:'pl-cs'},'Makassar & '+(r.cities.length-1)+' kota luar'));
   if(r.hasM)return el('td',{title:r.cities.map(capV107).join(', ')},el('b',{},'Makassar'),others.length?el('small',{class:'pl-cs'},'sama di: '+others.join(', ')):(r.multi?el('small',{class:'pl-cs'},'luar kota beda harga ↓'):''));
   return el('td',{title:r.cities.map(capV107).join(', ')},el('b',{},others.join(', ')),r.onlyHere?el('span',{class:'pl-tag only'},'tidak ada di Makassar'):r.noMks?'':el('span',{class:'pl-tag diff'},'beda dari Makassar'));};
- const tbl=el('table',{class:'pl-all pl-v107','data-enh':'1','data-csv-v39':'1',style:'width:'+tw+'px'},el('colgroup',{},el('col',{style:'width:'+W.city+'px'}),el('col',{style:'width:'+W.prod+'px'}),el('col',{style:'width:'+W.size+'px'}),...main.map(()=>el('col',{style:'width:'+W.main+'px'})),...prog.map((_,i)=>el('col',{style:'width:'+PW[i]+'px'}))),
+ const fill=tw<=availW+2,pc=v=>fill?(v/tw*100).toFixed(3)+'%':v+'px';
+ /* V109: lebar 100% layar (kolom proporsional, ikut menyesuaikan saat layar diubah); bila kolom sangat banyak tabel bisa digeser */
+ const tbl=el('table',{class:'pl-all pl-v107','data-enh':'1','data-csv-v39':'1',style:fill?'width:100%':'width:'+tw+'px'},el('colgroup',{},el('col',{style:'width:'+pc(W.city)}),el('col',{style:'width:'+pc(W.prod)}),el('col',{style:'width:'+pc(W.size)}),...main.map(()=>el('col',{style:'width:'+pc(W.main)})),...prog.map((_,i)=>el('col',{style:'width:'+pc(PW[i])}))),
   el('thead',{},el('tr',{},el('th',{},'Kota / cabang'),el('th',{},'Produk'),el('th',{},'Ukuran'),...main.map(([,h])=>el('th',{class:'num',style:'white-space:nowrap'},h)),...prog.map(c=>el('th',{class:'num pl-ph'+(c.on?'':' off'),title:c.name+(c.on?' · aktif'+(c.trx?' ('+c.trx.toLocaleString('id-ID')+' transaksi)':''):' · tidak aktif')},pretty(c.name))))),
   el('tbody',{},...page.map((r,i)=>{const prev=page[i-1],same=prev&&prev.category===r.category&&prev.brand===r.brand&&prev.variant===r.variant;
    return el('tr',{class:(r.hasM?'pl-m':'pl-o')+(same?'':' pl-first')},cityCell(r),el('td',{},same?el('span',{class:'pl-ditto'},'〃'):[el('b',{},r.category),el('small',{class:'sub',style:'display:block'},r.brand+(r.variant?' · '+r.variant:''))]),el('td',{},r.sizes.join(' / ')),

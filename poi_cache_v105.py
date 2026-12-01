@@ -150,8 +150,13 @@ def store_points():
     return out
 
 
+_op_down = [0]
+
+
 def overpass(query, start, timeout=100):
     """Satu kali coba per server (4 server), jeda singkat. Tidak lagi menunggu berlipat-lipat."""
+    if _op_down[0] >= 3:
+        raise RuntimeError("Overpass dilewati (3x gagal berturut-turut)")
     last = None
     for attempt in range(len(OVERPASS)):
         url = OVERPASS[(start + attempt) % len(OVERPASS)]
@@ -161,11 +166,13 @@ def overpass(query, start, timeout=100):
             if j.get("remark") and re.search(r"runtime error|timed out|out of memory", j["remark"], re.I) and not j.get("elements"):
                 raise RuntimeError(j["remark"][:120])
             print(f"    {url.split('/')[2]}: {len(j.get('elements') or [])} objek, {time.time()-t0:.1f} dtk")
+            _op_down[0] = 0
             return j.get("elements") or []
         except Exception as e:
             last = e
             print(f"    {url.split('/')[2]} gagal ({time.time()-t0:.0f} dtk): {str(e)[:100]}")
             time.sleep(5)
+    _op_down[0] += 1
     raise RuntimeError(f"Overpass gagal: {last}")
 
 
@@ -176,13 +183,45 @@ def bbox(ll, r):
     return f"({ll[0]-dlat:.5f},{ll[1]-dlon:.5f},{ll[0]+dlat:.5f},{ll[1]+dlon:.5f})"
 
 
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
+NOMI_Q = ["bank", "atm bank", "kantor pos", "kantor pemerintah", "kantor bupati", "kantor walikota", "sekolah", "SMA", "SMK", "universitas",
+          "toko pakaian", "butik", "distro", "mall", "pasar", "sablon", "konveksi", "percetakan", "digital printing", "bordir", "penjahit",
+          "JNE", "J&T", "SiCepat", "Ninja Xpress", "Lion Parcel", "AnterAja", "TIKI", "ID Express", "SPX"]
+_last_nomi = [0.0]
+
+
+def nominatim(q, ll, r, limit=50):
+    """Cadangan bila Overpass gagal: pencarian Nominatim dibatasi kotak sekitar toko (maks 1 permintaan/detik)."""
+    dlat = r / 111320
+    dlon = r / (111320 * max(0.2, math.cos(math.radians(ll[0]))))
+    wait = 1.1 - (time.time() - _last_nomi[0])
+    if wait > 0:
+        time.sleep(wait)
+    _last_nomi[0] = time.time()
+    qs = urllib.parse.urlencode({"q": q, "format": "jsonv2", "limit": limit, "bounded": 1, "countrycodes": "id",
+                                 "viewbox": f"{ll[1]-dlon:.5f},{ll[0]+dlat:.5f},{ll[1]+dlon:.5f},{ll[0]-dlat:.5f}", "accept-language": "id"})
+    return http(NOMINATIM + "?" + qs, timeout=30) or []
+
+
+def nomi_elements(rows):
+    """Ubah hasil Nominatim ke bentuk elemen Overpass supaya bisa diproses classify() yang sama."""
+    out = []
+    for x in rows:
+        try:
+            t = {x.get("category") or x.get("class") or "": x.get("type") or "", "name": x.get("name") or (x.get("display_name") or "").split(",")[0]}
+            out.append({"type": x.get("osm_type") or "node", "id": x.get("osm_id"), "lat": float(x["lat"]), "lon": float(x["lon"]), "tags": t})
+        except Exception:
+            continue
+    return out
+
+
 def elements_to_items(els, ll, seen):
     for e in els:
         t = e.get("tags") or {}
         cat = classify(t)
         if not cat:
             continue
-        if e["type"] == "node":
+        if e["type"] == "node" or e.get("lat") is not None:
             p = [e.get("lat"), e.get("lon")]
         elif e.get("center"):
             p = [e["center"]["lat"], e["center"]["lon"]]
@@ -212,6 +251,19 @@ def fetch_store(ll):
             except Exception as e2:
                 print(f"   kelompok {gid} dilewati:", str(e2)[:80])
             time.sleep(2)
+    if not seen:
+        print("   Overpass tidak memberi data — pakai cadangan Nominatim")
+        ok = 0
+        for q in NOMI_Q:
+            try:
+                elements_to_items(nomi_elements(nominatim(q, ll, RADIUS)), ll, seen)
+                ok += 1
+            except Exception as e3:
+                print(f"   nominatim '{q}' gagal:", str(e3)[:80])
+            if time.time() - START > POI_BUDGET:
+                break
+        if not ok:
+            raise RuntimeError("Overpass & Nominatim gagal")
     return sorted(seen.values(), key=lambda x: (x[1], x[2]))
 
 
@@ -253,15 +305,28 @@ def fetch_hubs(stores):
         try:
             els = overpass(f"[out:json][timeout:90];({hub_query(b)});out center tags qt;", 1)
         except Exception as e:
-            print("   hub gagal:", str(e)[:80])
-            continue
+            print("   hub Overpass gagal, pakai Nominatim:", str(e)[:80])
+            els = []
+            for q in ("pelabuhan", "dermaga", "ferry terminal", "terminal bus", "terminal"):
+                try:
+                    els += nomi_elements(nominatim(q, v["ll"], HUB_R["port"]))
+                except Exception as e4:
+                    print(f"   nominatim '{q}' gagal:", str(e4)[:80])
+            for e in els:  # Nominatim: tag dari nama bila jenis objek tidak jelas
+                t = e["tags"]
+                nm = (t.get("name") or "").lower()
+                if t.get("amenity") not in ("bus_station", "ferry_terminal") and not t.get("harbour") and t.get("landuse") != "port":
+                    if re.match(r"^(pelabuhan|dermaga|terminal penumpang|ferry)", nm):
+                        t["harbour"] = "yes"
+                    elif re.match(r"^terminal", nm) and not re.search(r"bandara|airport|peti ?kemas|petikemas|bbm|pertamina|cargo|kargo", nm):
+                        t["amenity"] = "bus_station"
         for e in els:
             t = e.get("tags") or {}
             k = hub_kind(t)
             name = (t.get("name") or "").strip()
             if not k or not name:
                 continue
-            p = [e.get("lat"), e.get("lon")] if e["type"] == "node" else ([e["center"]["lat"], e["center"]["lon"]] if e.get("center") else None)
+            p = [e.get("lat"), e.get("lon")] if (e["type"] == "node" or e.get("lat") is not None) else ([e["center"]["lat"], e["center"]["lon"]] if e.get("center") else None)
             if not p:
                 continue
             # gabungkan objek bernama sama yang berdekatan (gedung + area pelabuhan)
@@ -451,8 +516,8 @@ def main():
         merged.update(stores)
         stores = merged
     if not stores:
-        print("Tidak ada data yang bisa disimpan.")
-        return 1
+        print("PERINGATAN: data sekitar toko belum didapat (server OpenStreetMap gagal). Terminal, pelabuhan & rute tetap disimpan.")
+        stores = dict(old)
     wita = datetime.now(timezone.utc) + timedelta(hours=8)
     terms, routes, hubs = ({}, {}, {})
     prev = {}
@@ -484,7 +549,7 @@ def main():
         if only:
             hubs = prev.get("hubs", {})
     doc = {"generated": wita.strftime("%Y-%m-%d %H:%M WITA"), "radius": RADIUS,
-           "source": "© OpenStreetMap contributors (ODbL) via Overpass API; rute: OSRM", "stores": stores,
+           "source": "© OpenStreetMap contributors (ODbL) via Overpass API/Nominatim; rute: OSRM", "stores": stores,
            "terminals": terms, "routes": routes, "hubs": hubs}
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, separators=(",", ":"))

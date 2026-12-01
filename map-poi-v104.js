@@ -68,7 +68,7 @@ function classify(t){const n=t.name||t.brand||'',sh=t.shop||'',am=t.amenity||'',
  if(/^(clothes|fashion|boutique)$/.test(sh))return 'komp';
  return null;}
 const mkItem=(id,cat,name,ll,addr)=>({id,cat,name:name||(CATS[cat].t+' (tanpa nama)'),ll,big:cat==='komp'&&BIG_COMP.test(name||''),addr:addr||'',src:'OSM'});
-function fromElements(els){const out=[];for(const e of els||[]){const t=e.tags||{},cat=classify(t);if(!cat)continue;const p=e.type==='node'?[e.lat,e.lon]:e.center?[e.center.lat,e.center.lon]:null;if(!p)continue;
+function fromElements(els){const out=[];for(const e of els||[]){const t=e.tags||{},cat=classify(t);if(!cat)continue;const p=(e.type==='node'||e.lat!=null)?[e.lat,e.lon]:e.center?[e.center.lat,e.center.lon]:null;if(!p)continue;
   out.push(mkItem(e.type[0]+e.id,cat,t.name||t.brand||t.operator,p,[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' ')));}return out;}
 const LS='poi105:';
 function cacheGet(k){if(P.cache.has(k))return P.cache.get(k);try{const v=JSON.parse(localStorage.getItem(LS+k)||'null');if(v&&Date.now()-v.t<7*864e5){P.cache.set(k,v.d);return v.d;}}catch(e){}return null;}
@@ -77,15 +77,24 @@ function cacheSet(k,d){P.cache.set(k,d);try{localStorage.setItem(LS+k,JSON.strin
 async function shared(){if(P.sharedP)return P.sharedP;P.sharedP=fetch('poi-cache-v105.json?d='+new Date().toISOString().slice(0,10),{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);return P.sharedP;}
 function sharedFor(sh,key,ll,r){const x=sh&&sh.stores&&sh.stores[key];if(!x||!x.ll||km(x.ll,ll)>0.05||r>(sh.radius||0))return null;
  return {items:(x.items||[]).map(a=>mkItem(a[0],a[1],a[2],[a[3],a[4]],a[5]||'')),date:sh.generated};}
-async function overpass(query,start){let last;for(let n=0;n<OVERPASS.length;n++){const u=OVERPASS[(start+n)%OVERPASS.length],ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);
-  try{const res=await fetch(u,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(query)});if(!res.ok){last=Error('server '+res.status);continue;}const j=await res.json();if(j.remark&&/runtime error|timed out/i.test(j.remark)&&!(j.elements||[]).length){last=Error('timeout');continue;}return j.elements||[];}
-  catch(e){last=e.name==='AbortError'?Error('server lambat'):e;}finally{clearTimeout(to);}}
- throw last||Error('Overpass');}
+/* V109: semua server Overpass ditanya bersamaan (maks 25 dtk); yang pertama menjawab dipakai */
+async function overpass(query,start){const acs=[];const tasks=OVERPASS.map(u=>{const ac=new AbortController();acs.push(ac);const to=setTimeout(()=>ac.abort(),25000);
+  return fetch(u,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(query)}).then(r=>r.ok?r.json():Promise.reject(Error('server '+r.status))).then(j=>{if(j.remark&&/runtime error|timed out/i.test(j.remark)&&!(j.elements||[]).length)throw Error('server sibuk');return j.elements||[];}).finally(()=>clearTimeout(to));});
+ try{const r=await Promise.any(tasks);acs.forEach(a=>a.abort());return r;}catch(e){throw Error('server OpenStreetMap tidak merespons');}}
+/* cadangan bila Overpass gagal: pencarian Nominatim dalam kotak sekitar toko (antre 1 permintaan/detik) */
+const NOMI_Q={instansi:['bank','kantor pos','kantor pemerintah','JNE','J&T','SiCepat'],toko:['toko pakaian','butik','mall','pasar'],sablon:['sablon','konveksi','percetakan','penjahit'],edu:['sekolah','universitas'],nama:[]};
+let nomiChain=Promise.resolve();
+function nomiOne(q,ll,dl,dn){const job=nomiChain.then(async()=>{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),15000);
+  try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=50&bounded=1&countrycodes=id&q=${encodeURIComponent(q)}&viewbox=${(ll[1]-dn).toFixed(5)},${(ll[0]+dl).toFixed(5)},${(ll[1]+dn).toFixed(5)},${(ll[0]-dl).toFixed(5)}`,{signal:ac.signal});if(!r.ok)throw Error('server '+r.status);return await r.json();}
+  finally{clearTimeout(to);await new Promise(x=>setTimeout(x,1100));}});nomiChain=job.catch(()=>{});return job;}
+async function nomiGroup(id,ll,dl,dn){const qs=NOMI_Q[id]||[];if(!qs.length)return [];let ok=0;const els=[];
+ for(const q of qs){try{for(const x of await nomiOne(q,ll,dl,dn)||[])els.push({type:x.osm_type||'node',id:x.osm_id,lat:+x.lat,lon:+x.lon,tags:{[x.category||x.class]:x.type,name:x.name||String(x.display_name||'').split(',')[0]}});ok++;}catch(e){}}
+ if(!ok)throw Error('Nominatim juga gagal');return els;}
 /* query langsung, bertahap per kelompok; onPart dipanggil tiap kelompok selesai */
 async function osmLive(ll,r,onPart,skipEdu){const k=ll.map(v=>v.toFixed(4)).join(',')+'@'+r,c=cacheGet(k);if(c){onPart(c,GROUPS.length,GROUPS.length,[]);return c;}
  /* kotak batas (lebih cepat dari 'around'); jarak disaring ulang saat ditampilkan */
  const dl=r/111320,dn=r/(111320*Math.max(0.2,Math.cos(ll[0]*Math.PI/180))),a=`(${(ll[0]-dl).toFixed(5)},${(ll[1]-dn).toFixed(5)},${(ll[0]+dl).toFixed(5)},${(ll[1]+dn).toFixed(5)})`,seen=new Map(),errs=[];let done=0;
- await Promise.all(GROUPS.map(async(g,i)=>{try{const els=await overpass(`[out:json][timeout:25];(${g.f(a)});out center tags qt;`,i);for(const it of fromElements(els))if(!seen.has(it.id))seen.set(it.id,it);}catch(e){errs.push(g.t+': '+e.message);}
+ await Promise.all(GROUPS.map(async(g,i)=>{try{let els;try{els=await overpass(`[out:json][timeout:25];(${g.f(a)});out center tags qt;`,i);}catch(e0){els=await nomiGroup(g.id,ll,dl,dn);}for(const it of fromElements(els))if(!seen.has(it.id))seen.set(it.id,it);}catch(e){if(g.id!=='nama')errs.push(g.t+': '+e.message);}
   done++;onPart([...seen.values()],done,GROUPS.length,errs);}));
  const out=[...seen.values()];if(!errs.length)cacheSet(k,out);return out;}
 async function osm(ll,r,key,onPart){const sh=await shared(),hit=sharedFor(sh,key,ll,r);P.sharedHit=!!hit;if(hit){const items=hit.items.filter(x=>km(ll,x.ll)*1000<=r*1.02);onPart&&onPart(items,1,1,[],hit.date);return items;}

@@ -162,8 +162,8 @@ async function show(){
    el('button',{class:'btn sm',onclick:()=>{M.f={brand:'',spv:'',q:'',modes:{darat:true,laut:true,udara:true}};show();}},'Tampilkan semua')),
   el('div',{class:'mp-modes',role:'group','aria-label':'Jalur distribusi'},el('b',{},'Jalur distribusi dari DC:'),...Object.entries(MODES).map(([k,m])=>{const c=el('input',{type:'checkbox'});c.checked=!!M.f.modes[k];c.onchange=()=>{M.f.modes[k]=c.checked;refresh();};return el('label',{class:'mp-mode'},c,el('i',{style:`--c:${m.c}`,class:'mp-mline mp-l-'+k}),m.icon+' '+m.t);})),
   M.poiBar=el('div',{class:'mp-poibar'}),
-  el('div',{class:'mp-wrap'},mapEl,el('div',{class:'mp-side'},M.editEl=el('div',{class:'mp-editbar',hidden:''}),M.poiSide=el('div',{class:'mp-poiside',hidden:''}),side)),
-  M.toolEl=el('section',{class:'mp-tool mp-toolwide',hidden:'','aria-live':'polite'}),
+  M.fsEl=el('div',{class:'mp-fs'},el('div',{class:'mp-wrap'},mapEl,el('div',{class:'mp-side'},M.editEl=el('div',{class:'mp-editbar',hidden:''}),M.poiSide=el('div',{class:'mp-poiside',hidden:''}),side)),
+  M.toolEl=el('section',{class:'mp-tool mp-toolwide',hidden:'','aria-live':'polite'})),
   el('p',{class:'sub mp-note'},'Peta © Esri · © OpenStreetMap contributors. Titik bertanda "perkiraan" dibuat dari alamat; Master dapat menyesuaikan titik dan jalur lewat tombol Atur titik & jalur. Jalur adalah gambaran rute (bukan rute jalan sebenarnya); jarak & waktu perkiraan.'));
  let t=null;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{M.f.q=q.value.trim();refresh();},200);};
  function refresh(){const vis=draw(list)||[];listPanel(side,list,vis);}
@@ -172,7 +172,7 @@ async function show(){
  if(M.map){M.map.remove();M.map=null;}
  M.map=L.map(mapEl,{zoomControl:true,scrollWheelZoom:true,attributionControl:true,worldCopyJump:false,maxZoom:ZMAX,zoomSnap:0.5}).setView([-2.6,120.6],6);
  const bl=baseLayers();M.tiles=bl['Modern'];(bl[M.base]||M.tiles).addTo(M.map);
- L.control.layers(bl,null,{position:'topright',collapsed:false}).addTo(M.map);M.map.on('baselayerchange',e=>{M.base=e.name;});
+ L.control.layers(bl,null,{position:'topright',collapsed:false}).addTo(M.map);fsControl();M.map.on('baselayerchange',e=>{M.base=e.name;});
  M.routes=L.layerGroup().addTo(M.map);M.layer=L.layerGroup().addTo(M.map);M.toolLayer=L.layerGroup().addTo(M.map);M.list=list;airMarkers();
  L.marker(DC,{icon:L.divIcon({className:'mp-pin',iconSize:[36,36],iconAnchor:[18,18],html:'<div class="mp-dc">DC</div>'}),title:'DC Makassar'}).bindTooltip('DC / gudang distribusi Makassar (titik awal semua jalur)',{className:'mp-tip',direction:'right'}).addTo(M.map);
  const zc=()=>mapEl.classList.toggle('mp-z',M.map.getZoom()>=10);M.map.on('zoomend',zc);
@@ -316,6 +316,14 @@ function routeCard(r,a,b,straight,title){const box=el('div',{class:'mp-rc'});box
    r.altKm?el('p',{class:'sub'},'Ada rute alternatif lebih pendek ± '+fmtKm(r.altKm)+' km (± '+fmtT(r.altMin)+'), biasanya lewat jalan lebih kecil.'):'',
    (r.snapA>150||r.snapB>150)?el('p',{class:'note warn'},'Titik '+(r.snapA>150?'awal':'tujuan')+' berjarak '+Math.round(Math.max(r.snapA,r.snapB))+' m dari jalan terdekat — kemungkinan penanda belum tepat. Geser penanda (✋) agar jarak lebih akurat.'):'',r.ferryKm>0.5?el('p',{class:'note'},'⛴ Termasuk penyeberangan ferry ± '+fmtKm(r.ferryKm)+' km — waktu tunggu kapal belum dihitung.'):'');}
  box.append(el('div',{class:'mp-act'},el('a',{href:gdir(a,b),target:'_blank',rel:'noopener'},'Buka rute di Google Maps (lalu lintas terkini)')));return box;}
+/* V109: peta layar penuh (tombol ⛶ di bawah zoom; Esc untuk keluar) */
+function fsControl(){const C=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div','leaflet-bar mp-fsbtn');const a=L.DomUtil.create('a','',d);a.href='#';a.role='button';a.title='Layar penuh';a.setAttribute('aria-label','Layar penuh');a.innerHTML='⛶';
+  L.DomEvent.on(a,'click',e=>{L.DomEvent.stop(e);toggleFs();});L.DomEvent.disableClickPropagation(d);M.fsBtn=a;return d;}});new C().addTo(M.map);}
+function fsSync(){const on=M.fsEl&&M.fsEl.classList.contains('mp-fson');document.documentElement.classList.toggle('mp-fsdoc',!!on);if(M.fsBtn){M.fsBtn.innerHTML=on?'✕':'⛶';M.fsBtn.title=on?'Keluar layar penuh (Esc)':'Layar penuh';}setTimeout(()=>M.map&&M.map.invalidateSize(),160);}
+function toggleFs(force){const w=M.fsEl;if(!w)return;const on=force!=null?force:!w.classList.contains('mp-fson');w.classList.toggle('mp-fson',on);
+ try{if(on&&w.requestFullscreen&&!document.fullscreenElement)w.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}fsSync();}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&M.fsEl&&M.fsEl.classList.contains('mp-fson')){M.fsEl.classList.remove('mp-fson');fsSync();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&M.fsEl&&M.fsEl.classList.contains('mp-fson'))toggleFs(false);});
 function approxWarn(...xs){const a=xs.filter(o=>o&&o.s&&!o.s.exact);return a.length?el('p',{class:'note warn'},'⚠ Titik '+a.map(o=>o.s.name).join(' & ')+' masih perkiraan, jadi jarak bisa meleset. '+(master()?'Geser penanda (✋) atau isi lat, lng di "Atur titik & jalur".':'Minta Master menyesuaikan titiknya.')):'';}
 /* V107: terminal bus & pelabuhan dari OpenStreetMap (data siap pakai mingguan; cadangan query langsung) */
 const HUBK={bus:{t:'Terminal bus',ic:'🚌',c:'#0d9488'},port:{t:'Pelabuhan',ic:'⚓',c:'#1d4ed8'}},HUB_R={bus:40000,port:70000};
@@ -332,11 +340,33 @@ async function hubsNear(kind,ll){await Promise.race([loadPre(),new Promise(r=>se
  /* query ringan (hanya tag terminal/pelabuhan, tanpa pencarian nama) & dua server ditanya bersamaan */
  const q=kind==='bus'?`[out:json][timeout:25];(nwr${b}["amenity"="bus_station"];nwr${b}["public_transport"="station"]["bus"="yes"];);out center tags qt;`
   :`[out:json][timeout:25];(nwr${b}["amenity"="ferry_terminal"];nwr${b}["landuse"="port"]["name"];nwr${b}["industrial"="port"]["name"];nwr${b}["harbour"]["name"];);out center tags qt;`;
- const els=await overpassRace(q);const out=[];
- for(const e of els){const t=e.tags||{},k=hubKind(t),name=String(t.name||'').trim();if(k!==kind||!name)continue;const p=e.type==='node'?[e.lat,e.lon]:e.center?[e.center.lat,e.center.lon]:null;if(!p)continue;
+ /* V109: Overpass sering tidak merespons → tiga sumber ditanya bersamaan (Overpass, Photon, Nominatim); hasil pertama yang berisi dipakai */
+ const viaOP=overpassRace(q).then(els=>{const o=hubsFromEls(els,kind);if(!o.length)throw Error('kosong');return o;});
+ const viaPh=hubsPhoton(kind,ll,R).then(o=>{if(!o.length)throw Error('kosong');return o;});
+ const viaNo=hubsNominatim(kind,ll,dl,dn).then(o=>{if(!o.length)throw Error('kosong');return o;});
+ let out;try{out=await Promise.any([viaOP,viaPh,viaNo]);}catch(e){const errs=(e.errors||[]).map(x=>String(x&&x.message||x));if(errs.length&&errs.every(m=>m==='kosong'))out=[];else if(errs.some(m=>m==='kosong'))out=[];else throw Error('server peta tidak merespons — periksa koneksi internet');}
+ if(out.length)try{localStorage.setItem(ck,JSON.stringify({t:Date.now(),d:out}));}catch(e){}return rankHubs(out,ll,kind);}
+function hubsFromEls(els,kind){const out=[];
+ for(const e of els){const t=e.tags||{},k=hubKind(t),name=String(t.name||'').trim();if(k!==kind||!name)continue;const p=(e.type==='node'||e.lat!=null)?[e.lat,e.lon]:e.center?[e.center.lat,e.center.lon]:null;if(!p)continue;
   const dup=out.find(h=>h.name.toLowerCase()===name.toLowerCase()&&km(h.ll,p)<2);if(dup){if(e.type!=='node')dup.ll=[+p[0].toFixed(6),+p[1].toFixed(6)];continue;}
   out.push({id:e.type[0]+e.id,name,ll:[+p[0].toFixed(6),+p[1].toFixed(6)],sub:t.amenity==='ferry_terminal'||t.ferry==='yes'?'Penyeberangan (ferry)':kind==='port'?'Pelabuhan':'Terminal bus'});}
- try{localStorage.setItem(ck,JSON.stringify({t:Date.now(),d:out}));}catch(e){}return rankHubs(out,ll,kind);}
+ return out;}
+/* tag tebakan dari nama untuk hasil pencarian (Photon/Nominatim) */
+function hubTagFix(t){const nm=String(t.name||'').toLowerCase();if(t.amenity==='bus_station'||t.amenity==='ferry_terminal'||t.harbour||t.landuse==='port'||t.industrial==='port')return t;
+ if(/^(pelabuhan|dermaga|terminal penumpang|ferry|port )/.test(nm))return {...t,harbour:'yes'};
+ if(/^terminal/.test(nm)&&!/bandara|airport|peti ?kemas|petikemas|bbm|pertamina|cargo|kargo/.test(nm))return {...t,amenity:'bus_station'};return t;}
+function fetchJ(u,ms){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),ms||20000);return fetch(u,{signal:ac.signal,headers:{'Accept':'application/json'}}).then(r=>r.ok?r.json():Promise.reject(Error('server '+r.status))).finally(()=>clearTimeout(to));}
+async function hubsPhoton(kind,ll,R){const qs=kind==='bus'?['terminal bus','terminal']:['pelabuhan','dermaga','ferry terminal'];
+ const res=await Promise.allSettled(qs.map(q=>fetchJ(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${ll[0]}&lon=${ll[1]}&limit=40&location_bias_scale=0.2`)));
+ if(res.every(r=>r.status==='rejected'))throw Error('photon gagal');const els=[];
+ for(const r of res)if(r.status==='fulfilled')for(const f of (r.value.features||[])){const pr=f.properties||{},c=f.geometry&&f.geometry.coordinates;if(!c||pr.countrycode&&pr.countrycode!=='ID')continue;
+  if(km([c[1],c[0]],ll)*1000>R)continue;els.push({type:(pr.osm_type||'N').toLowerCase()==='w'?'way':(pr.osm_type||'N').toLowerCase()==='r'?'relation':'node',id:pr.osm_id,lat:c[1],lon:c[0],tags:hubTagFix({[pr.osm_key]:pr.osm_value,name:pr.name})});}
+ return hubsFromEls(els,kind);}
+async function hubsNominatim(kind,ll,dl,dn){const qs=kind==='bus'?['terminal bus','terminal']:['pelabuhan','dermaga'],els=[];let ok=0;
+ for(const q of qs){try{const rows=await fetchJ(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&bounded=1&countrycodes=id&q=${encodeURIComponent(q)}&viewbox=${(ll[1]-dn).toFixed(5)},${(ll[0]+dl).toFixed(5)},${(ll[1]+dn).toFixed(5)},${(ll[0]-dl).toFixed(5)}`);ok++;
+  for(const x of rows||[])els.push({type:x.osm_type||'node',id:x.osm_id,lat:+x.lat,lon:+x.lon,tags:hubTagFix({[x.category||x.class]:x.type,name:x.name||String(x.display_name||'').split(',')[0]})});}catch(e){}
+  await new Promise(r=>setTimeout(r,1100));}
+ if(!ok)throw Error('nominatim gagal');return hubsFromEls(els,kind);}
 async function overpassRace(q){const urls=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'],acs=[];
  const tasks=urls.map(u=>{const ac=new AbortController();acs.push(ac);const to=setTimeout(()=>ac.abort(),28000);return fetch(u,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)}).then(r=>r.ok?r.json():Promise.reject(Error('server '+r.status))).then(j=>{if(j.remark&&/runtime error|timed out/i.test(j.remark)&&!(j.elements||[]).length)throw Error('server sibuk');return j.elements||[];}).finally(()=>clearTimeout(to));});
  try{const r=await Promise.any(tasks);acs.forEach(a=>a.abort());return r;}catch(e){throw Error('server OpenStreetMap tidak merespons');}}
@@ -401,7 +431,7 @@ async function matrix(list){const {box,modal}=opsModal('Tabel jarak antar toko')
  hold.replaceChildren(d?tbl:el('p',{class:'note warn'},'Layanan rute jalan tidak dapat dihubungi; coba lagi nanti.'));if(!d)hold.append(tbl);}
 M.tool=tool;M.street=street;M.setSv=setSv;M.storeForm=storeForm;
 M.show=show;M.hide=()=>{try{window.MAPPOI104&&MAPPOI104.detach();}catch(e){}if(M.map){try{M.map.remove();}catch(e){}M.map=null;}M.markers=new Map();M.edit={on:false,pending:{}};M.toolState=null;};M.zoomTo=k=>{const m=M.markers.get(k);if(m&&M.map)M.map.flyTo(m.getLatLng(),18.5,{duration:1});};
-document.head.append(el('style',{id:'map-v103'},`.mp-map{position:relative;z-index:0;isolation:isolate}.mp-toolbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0}@media(max-width:900px){.mp-toolbar{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}}.mp-toolbar .btn{height:38px;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px;font-size:12.5px}.mp-hubi{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#fff;border:2.5px solid var(--c);box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:14px}.mp-airc a{font-size:11px;margin-top:2px}.mp-act3 a{font-size:11.5px}.mp-geo{font-size:11px;color:#b45309;margin:6px 0 0}.mp-modern-hi{filter:saturate(.45) brightness(1.04)}.mp-dark-tiles.mp-modern-hi{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
+document.head.append(el('style',{id:'map-v103'},`.mp-map{position:relative;z-index:0;isolation:isolate}.mp-toolbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0}@media(max-width:900px){.mp-toolbar{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}}.mp-fsbtn a{font-size:17px;line-height:30px!important;font-weight:700}.mp-fs.mp-fson{position:fixed;inset:0;z-index:9000;background:var(--bg,#f4f5fb);padding:10px;overflow:auto;display:flex;flex-direction:column;gap:10px}.mp-fs.mp-fson .mp-wrap{flex:1 0 auto;height:calc(100vh - 20px);min-height:calc(100vh - 20px)}.mp-fs.mp-fson .mp-map{height:100%!important;min-height:100%}.mp-fs.mp-fson .mp-side{max-height:calc(100vh - 20px);overflow:auto}html.mp-fsdoc,html.mp-fsdoc body{overflow:hidden}.mp-fs.mp-fson:fullscreen{padding:10px}@media(max-width:860px){.mp-fs.mp-fson .mp-side{display:none}.mp-fs.mp-fson .mp-wrap{display:block}}.mp-toolbar .btn{height:38px;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px;font-size:12.5px}.mp-hubi{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#fff;border:2.5px solid var(--c);box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:14px}.mp-airc a{font-size:11px;margin-top:2px}.mp-act3 a{font-size:11.5px}.mp-geo{font-size:11px;color:#b45309;margin:6px 0 0}.mp-modern-hi{filter:saturate(.45) brightness(1.04)}.mp-dark-tiles.mp-modern-hi{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5)}
 .mp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}.mp-stat{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column}.mp-stat span{font-size:12px;color:var(--ink-2)}.mp-stat b{font-size:20px}
 .mp-editbar{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;background:rgba(224,122,63,.10);border:1px solid rgba(224,122,63,.45);border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:13px}.mp-pend{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:12px}
 .mp-tool{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:10px 12px;margin:0 0 10px}.mp-th{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mp-th label{display:flex;gap:6px;align-items:center;font-size:13px}.mp-th select{max-width:260px}.mp-th>button:last-child{margin-left:auto}

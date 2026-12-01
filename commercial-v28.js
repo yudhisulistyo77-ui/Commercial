@@ -215,6 +215,10 @@ td.sticky1{overflow-wrap:break-word}
   /* ------------------------------------------------ data sinkron Moka */
   const throughDate=r=>r?.data_through||(r?.status==='done'?r?.data_until?.slice(0,10):null)||null;
   const throughLabel=r=>throughDate(r)?fmtD.format(new Date(throughDate(r)+'T12:00:00Z')):'belum terkonfirmasi';
+  /* tanggal data terbaru: dari cakupan per toko bila tersedia, selain itu dari run terakhir yang bersih */
+  const dataDateV109=()=>{const c=V28.cov,t=throughDate(V28.run);if(c&&c.min&&(!t||c.min>=t))return c.min;if(c&&c.max&&!t)return c.max;return t;};
+  const dataLabelV109=()=>{const d=dataDateV109();if(!d)return null;const c=V28.cov;return fmtD.format(new Date(d+'T12:00:00Z'))+(c&&d===c.today?' (hari ini, s.d. jam sinkron)':'');};
+  V28.dataDate=dataDateV109;
   async function loadRuns() {
     if (!S.key || S.demo) { V28.run = null; V28.active = null; return; }
     try {
@@ -228,6 +232,19 @@ td.sticky1{overflow-wrap:break-word}
       const issue=rows.find(r => ['error','warn'].includes(r.status) && (!V28.run || Date.parse(r.requested_at)>Date.parse(V28.run.requested_at)));
       V28.lastError=issue?.status==='error'?issue:null;
       V28.lastWarning=issue?.status==='warn'?issue:null;
+      V28.lastFinished=latestFinished||null;
+      /* V109: tanggal data = tanggal yang benar-benar sudah tersimpan per toko (moka_sync_coverage),
+         bukan hanya run yang 100% bersih — satu toko "menunggu Moka" tidak lagi membuat tanggal tampak macet. */
+      try{
+        const today=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),since=new Date(Date.now()+8*3600e3-21*864e5).toISOString().slice(0,10);
+        const cov=await DB.sel('moka_sync_coverage?select=store_id,sale_date&sale_date=gte.'+since+'&order=sale_date.desc&limit=5000');
+        const last=new Map();for(const r of cov||[]){const d=String(r.sale_date).slice(0,10);if(!last.has(r.store_id)||d>last.get(r.store_id))last.set(r.store_id,d);}
+        const active=new Map((S.stores||[]).filter(x=>x.is_active!==false).map(x=>[x.id,x.name]));
+        const ids=[...last.keys()].filter(id=>!active.size||active.has(id));
+        if(ids.length){const ds=ids.map(id=>last.get(id)).sort();const min=ds[0],max=ds[ds.length-1];
+          V28.cov={min,max,today,lag:ids.filter(id=>last.get(id)<max).map(id=>[active.get(id)||('Toko '+id),last.get(id)]).sort((a,b)=>a[1].localeCompare(b[1])),missing:[...active.keys()].filter(id=>!last.has(id)).map(id=>active.get(id))};}
+        else V28.cov=null;
+      }catch{V28.cov=null;}
     } catch (e) {
       V28.tableMissing = true;
       try {
@@ -247,8 +264,8 @@ td.sticky1{overflow-wrap:break-word}
     bar.replaceChildren();
     if (!S.key || S.demo) return;
     const r = V28.run, a = V28.active;
-    const txt = a ? 'Sinkron Moka berjalan…' : r?.data_until ? 'Moka: data s.d. '+throughLabel(r) : 'Moka: cakupan belum tercatat';
-    bar.append(el('span', { class: 'pill v28-badge ' + (a ? 'neu' : r ? 'ok' : 'neu'), title: r ? (r.data_until ? 'Data s.d. ' + throughLabel(r) + ' · ' : '') + 'ditarik ' + dt(r.finished_at) : 'Belum ada sinkron Moka', onclick: openSync }, txt));
+    const dl = dataLabelV109(), txt = a ? 'Sinkron Moka berjalan…' : dl ? 'Moka: data s.d. '+dl.replace(' (hari ini, s.d. jam sinkron)',' (hari ini)') : 'Moka: cakupan belum tercatat';
+    bar.append(el('span', { class: 'pill v28-badge ' + (a ? 'neu' : (r || dl) ? 'ok' : 'neu'), title: (dl ? 'Data s.d. ' + dl + ' · ' : '') + (V28.lastFinished ? 'sinkron terakhir ' + dt(V28.lastFinished.finished_at) : r ? 'ditarik ' + dt(r.finished_at) : 'Belum ada sinkron Moka'), onclick: openSync }, txt));
     if (!viewOnly()) bar.append(el('button', { class: 'btn sm v28-sync-btn' + (a ? ' v28-spin' : ''), type: 'button', onclick: openSync, title: 'Pilih periode dan jenis data Moka yang diperbarui' }, syncIcon(), a ? 'Sinkron…' : 'Sinkron Moka'));
     const u = currentUser();
     if (u) bar.append(el('span', { class: 'v28-user' }, el('span', { class: 'pill neu' }, u.name + (u.role === 'master' ? ' · master' : viewOnly() ? ' · lihat' : '')),
@@ -261,8 +278,17 @@ td.sticky1{overflow-wrap:break-word}
     if (!S.key || S.demo) return origUpdateCard();
     const r = V28.run, a = V28.active;
     const icon = el('div', { class: 'app-update-icon', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/><path d="M12 7v5l3 2"/></svg>' });
-    const until = r?.data_until ? 'Data pilihan s.d. ' + throughLabel(r) : r ? 'Waktu data belum tercatat' : 'Belum ada sinkron penjualan';
-    const meta = [until, r?.finished_at ? 'ditarik '+dt(r.finished_at)+' ('+ago(r.finished_at)+')' : null, r?.components ? 'Jenis: '+r.components.join(', ') : null,
+    const dl = dataLabelV109(), c = V28.cov, lf = V28.lastFinished;
+    const until = c ? (c.lag.length ? c.lag.length+' toko masih s.d. tanggal lebih awal' : 'Semua toko s.d. tanggal yang sama') : r?.data_until ? 'Data pilihan s.d. ' + throughLabel(r) : r ? 'Waktu data belum tercatat' : 'Belum ada sinkron penjualan';
+    /* pemeriksaan kesehatan sinkron otomatis */
+    const health = [];
+    const hrs = lf?.finished_at ? (Date.now() - Date.parse(lf.finished_at)) / 36e5 : null;
+    if (hrs != null && hrs > 9) health.push('Sinkron otomatis terakhir selesai ' + ago(lf.finished_at) + ' — jadwal (5× sehari) tampaknya tidak berjalan. Buka GitHub → Actions → "Sinkron Moka POS" dan periksa run terakhir.');
+    const dd = dataDateV109(), yday = new Date(Date.now() + 8 * 3600e3 - 864e5).toISOString().slice(0, 10);
+    if (dd && dd < yday) health.push('Data penjualan baru s.d. ' + fmtD.format(new Date(dd + 'T12:00:00Z')) + ' (seharusnya minimal kemarin).');
+    if (c && c.lag.length) health.push('Toko tertinggal: ' + c.lag.slice(0, 6).map(([n, d]) => n + ' s.d. ' + fmtD.format(new Date(d + 'T12:00:00Z'))).join('; ') + (c.lag.length > 6 ? ' …' : ''));
+    if (c && c.missing.length && c.missing.length < 8) health.push('Belum ada data 3 minggu terakhir: ' + c.missing.join(', '));
+    const meta = [until, lf?.finished_at ? 'sinkron terakhir '+dt(lf.finished_at)+' ('+ago(lf.finished_at)+', '+({done:'sukses',warn:'sebagian',error:'gagal'}[lf.status]||lf.status)+')' : r?.finished_at ? 'ditarik '+dt(r.finished_at)+' ('+ago(r.finished_at)+')' : null, r?.components ? 'Jenis: '+r.components.join(', ') : null,
       r && r.stores_ok != null ? r.stores_ok + ' toko OK' + (r.stores_warn ? ', ' + r.stores_warn + ' menunggu Moka' : '') + (r.stores_error ? ', ' + r.stores_error + ' gagal' : '') : null,
       S.settings?.commercial_price_last_checked_v45 ? 'Price List terakhir dicek: '+dt(S.settings.commercial_price_last_checked_v45) : 'Price List: waktu pemeriksaan belum tercatat',
       S.settings?.commercial_price_last_updated_v45 ? 'Harga terakhir berubah: '+dt(S.settings.commercial_price_last_updated_v45) : null].filter(Boolean).join(' · ');
@@ -270,14 +296,15 @@ td.sticky1{overflow-wrap:break-word}
       el('div', {},
         el('div', { class: 'app-update-eyebrow' }, 'STATUS DATA · MOKA POS'),
         el('div', { class: 'app-update-caption' }, a ? (a.status==='requested'?'Menunggu GitHub Actions…':'Sinkron sedang berjalan…') : 'Cakupan data tersimpan'),
-        el('div', { class: 'big', role: 'status' }, r?.data_until ? 'Data s.d. '+throughLabel(r) : 'Cakupan data belum terkonfirmasi'),
+        el('div', { class: 'big', role: 'status' }, dl ? 'Data s.d. '+dl : 'Cakupan data belum terkonfirmasi'),
         el('div', { class: 'meta' }, meta),
+        ...health.map(h => el('div', { class: 'meta', style: 'color:#b45309;font-weight:600' }, '⚠ ' + h)),
         r?.message?.includes('Member gagal:') ? el('div',{class:'meta',style:'color:#b67a00'},r.message) : null,
         V28.lastError ? el('div', { class: 'meta', style: 'color:#df4255' }, (a?'Percobaan sebelumnya gagal: ':'Sinkron terakhir gagal: ') + String(V28.lastError.message || '').slice(0, 160)) : null,
         V28.lastWarning ? el('div',{class:'meta',style:'color:var(--warn,#a66a04)'},(a?'Percobaan sebelumnya belum lengkap: ':'Sinkron terakhir belum lengkap: ')+String(V28.lastWarning.message||'Periksa log; data belum cocok tidak ditulis.').slice(0,220)) : null,
         V28.tableMissing ? el('div', { class: 'meta', style: 'color:#b67a00' }, 'Status sinkron tidak terbaca. Periksa akses database dan PANDUAN-MOKA-V35.md.') : null),
       el('div', { class: 'acts' },
-        el('span', { class: 'app-update-badge' }, el('span', { class: 'app-update-dot', 'aria-hidden': 'true' }), a ? (a.status==='requested'?'Menunggu':'Berjalan') : V28.lastError?'Gagal sebagian/seluruhnya':V28.lastWarning?'Belum lengkap':r ? (r.data_until ? 'Data '+throughLabel(r) : 'Tanggal data belum tercatat') : 'Belum ada'),
+        el('span', { class: 'app-update-badge' }, el('span', { class: 'app-update-dot', 'aria-hidden': 'true' }), a ? (a.status==='requested'?'Menunggu':'Berjalan') : V28.lastError?'Gagal sebagian/seluruhnya':V28.lastWarning?'Belum lengkap':dl ? 'Data '+dl.replace(' (hari ini, s.d. jam sinkron)',' (hari ini)') : r ? 'Tanggal data belum tercatat' : 'Belum ada'),
         viewOnly() ? null : el('button', { class: 'btn pri sm v28-sync-btn' + (a ? ' v28-spin' : ''), type: 'button', onclick: openSync }, syncIcon(), a ? 'Lihat progres' : 'Sinkron sekarang')));
     return node;
   };
