@@ -1,0 +1,438 @@
+{
+"generated": "2026-12-01 09:17 WITA",
+"years": [
+2026,
+2027,
+2028
+],
+"events": [
+{
+"date": "2026-01-01",
+"title": "Hari Tahun Baru",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-01-01",
+"title": "Tahun Baru Masehi",
+"en": "New Year's Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2026-01-16",
+"title": "Isra Mikraj Nabi Muhammad",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-02-16",
+"title": "Cuti Bersama Tahun Baru Imlek",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2026-02-17",
+"title": "Tahun Baru Imlek",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-02-19",
+"title": "1 Ramadan",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-03-18",
+"title": "Cuti Bersama Hari Suci Nyepi (Tahun Baru Saka)",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2026-03-19",
+"title": "Hari Suci Nyepi (Tahun Baru Saka)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-03-20",
+"title": "Cuti Bersama Idul Fitri",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2026-03-21",
+"title": "Hari Idul Fitri",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-03-22",
+"title": "Hari Idul Fitri",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-03-23",
+"title": "Cuti Bersama Idul Fitri",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2026-03-24",
+"title": "Cuti Bersama Idul Fitri",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2026-04-03",
+"title": "Wafat Isa Almasih",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-04-05",
+"title": "Hari Paskah",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-04-05",
+"title": "Paskah",
+"en": "Easter Sunday",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2026-05-01",
+"title": "Hari Buruh Internasional / Pekerja",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-05-14",
+"title": "Kenaikan Isa Al Masih",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-05-15",
+"title": "Cuti Bersama Kenaikan Isa Al Masih",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2026-05-27",
+"title": "Idul Adha (Lebaran Haji)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-05-28",
+"title": "Idul Adha (Lebaran Haji)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-05-31",
+"title": "Hari Raya Waisak",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-06-01",
+"title": "Hari Lahir Pancasila",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-06-16",
+"title": "Hari Kedua Muharram",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-06-17",
+"title": "Satu Muharam / Tahun Baru Hijriah",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-08-17",
+"title": "Hari Proklamasi Kemerdekaan R.I.",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-08-17",
+"title": "Hari Ulang Tahun Kemerdekaan Republik Indonesia",
+"en": "Independence Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2026-08-25",
+"title": "Maulid Nabi Muhammad",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-12-24",
+"title": "Cuti Bersama Natal (Malam Natal)",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2026-12-25",
+"title": "Hari Raya Natal",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2026-12-31",
+"title": "Malam Tahun Baru",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-01-01",
+"title": "Hari Tahun Baru",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-01-01",
+"title": "Tahun Baru Masehi",
+"en": "New Year's Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2027-01-05",
+"title": "Isra Mikraj Nabi Muhammad (belum pasti)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-02-05",
+"title": "Cuti Bersama Tahun Baru Imlek",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2027-02-06",
+"title": "Tahun Baru Imlek",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-02-09",
+"title": "1 Ramadan (belum pasti)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-08",
+"title": "Hari Suci Nyepi (Tahun Baru Saka)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-09",
+"title": "Cuti Bersama Idul Fitri",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-10",
+"title": "Hari Idul Fitri (belum pasti)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-11",
+"title": "Hari Idul Fitri (belum pasti)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-12",
+"title": "Cuti Bersama Idul Fitri",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-15",
+"title": "Cuti Bersama Idul Fitri",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-25",
+"title": "Joint Holiday for Good Friday",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-26",
+"title": "Wafat Isa Almasih",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-28",
+"title": "Hari Paskah",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-03-28",
+"title": "Paskah",
+"en": "Easter Sunday",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2027-05-01",
+"title": "Hari Buruh Internasional / Pekerja",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-05-06",
+"title": "Kenaikan Isa Al Masih",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-05-17",
+"title": "Idul Adha (Lebaran Haji) (belum pasti)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-05-18",
+"title": "Idul Adha (Lebaran Haji)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-05-19",
+"title": "Cuti Bersama Waisak",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2027-05-20",
+"title": "Hari Raya Waisak",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-06-01",
+"title": "Hari Lahir Pancasila",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-06-06",
+"title": "Satu Muharam / Tahun Baru Hijriah (belum pasti)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-08-15",
+"title": "Maulid Nabi Muhammad (belum pasti)",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-08-17",
+"title": "Hari Proklamasi Kemerdekaan R.I.",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-08-17",
+"title": "Hari Ulang Tahun Kemerdekaan Republik Indonesia",
+"en": "Independence Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2027-12-24",
+"title": "Cuti Bersama Natal (Malam Natal)",
+"type": "joint",
+"source": "Google Calendar"
+},
+{
+"date": "2027-12-25",
+"title": "Hari Raya Natal",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2027-12-31",
+"title": "Malam Tahun Baru",
+"type": "national",
+"source": "Google Calendar"
+},
+{
+"date": "2028-01-01",
+"title": "Tahun Baru Masehi",
+"en": "New Year's Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2028-04-14",
+"title": "Wafat Isa Almasih",
+"en": "Good Friday",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2028-04-16",
+"title": "Paskah",
+"en": "Easter Sunday",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2028-05-01",
+"title": "Hari Buruh Internasional",
+"en": "Labour Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2028-05-25",
+"title": "Kenaikan Isa Almasih",
+"en": "Ascension Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2028-06-01",
+"title": "Hari Lahir Pancasila",
+"en": "Pancasila Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2028-08-17",
+"title": "Hari Ulang Tahun Kemerdekaan Republik Indonesia",
+"en": "Independence Day",
+"type": "national",
+"source": "Nager.Date"
+},
+{
+"date": "2028-12-25",
+"title": "Hari Raya Natal",
+"en": "Christmas Day",
+"type": "national",
+"source": "Nager.Date"
+}
+]
+}
