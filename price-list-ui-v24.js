@@ -139,8 +139,8 @@ function rowsV107(docs,filter,progKeys){
  return {rows:rows.sort((a,b)=>a.category.localeCompare(b.category,'id',{numeric:true})||a.brand.localeCompare(b.brand)||a.variant.localeCompare(b.variant)||sizeSort(a.sizes[0],b.sizes[0])||(b.hasM-a.hasM)||a.cities[0].localeCompare(b.cities[0])),cityOutlets,allCities};}
 function priceUpdatedV107(){const st=S.settings||{},ts=[];for(const d of PL24.docs||[])for(const k of ['updated_at','synced_at','created_at'])if(d[k])ts.push(String(d[k]));
  const last=ts.sort().pop(),fmt=v=>{try{return new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Makassar',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' WITA';}catch{return v;}};
- const parts=[];if(st.commercial_price_last_updated_v45)parts.push('Harga terakhir berubah '+fmt(st.commercial_price_last_updated_v45));else if(last)parts.push('Data harga diperbarui '+fmt(last));
- if(st.commercial_price_last_checked_v45)parts.push('dicek dari Moka '+fmt(st.commercial_price_last_checked_v45));return parts.join(' · ')||'Waktu update harga belum tercatat (menunggu sinkron Moka berikutnya)';}
+ const day=v=>{try{return new Date(v).toLocaleDateString('id-ID',{timeZone:'Asia/Makassar',day:'numeric',month:'long',year:'numeric'});}catch{return v;}};const parts=[];const asOf=st.commercial_price_last_checked_v45||last;if(asOf)parts.push('Harga berlaku per '+day(asOf));if(st.commercial_price_last_updated_v45)parts.push('Harga terakhir berubah '+fmt(st.commercial_price_last_updated_v45));else if(last)parts.push('Data harga diperbarui '+fmt(last));
+ if(st.commercial_price_last_checked_v45)parts.push('ditarik dari Moka '+fmt(st.commercial_price_last_checked_v45));return parts.join(' · ')||'Waktu update harga belum tercatat (menunggu sinkron Moka berikutnya)';}
 function priceAllPaintV107(body,host,jump,again){
  if(!PL24.active){body.replaceChildren(el('p',{class:'sub'},'Memeriksa program yang masih aktif…'));activeProgramsV106().then(()=>priceAllPaintV107(body,host,jump,again));return;}
  const f=PL24.filter,A=PL24.active;
@@ -163,16 +163,21 @@ function priceAllPaintV107(body,host,jump,again){
  const main=[['dasar','Dasar'],['member','Member'],['ecer','Retail'],['g6','>6 pcs'],['g12','>12 pcs'],['g36','>36 pcs']];
  const pretty=n=>String(n).replace(/\s+B2C$/i,'').toLowerCase().replace(/(^|[\s>])\S/g,c=>c.toUpperCase());
  /* lebar kolom rapat: dikecilkan bertahap agar muat lebar layar; bila tetap tidak muat baru bisa digeser */
- const W={city:190,prod:140,size:110,main:60,prog:74},MIN={city:140,prod:104,size:84,main:50,prog:56},availW=Math.max(600,(body.clientWidth||host.clientWidth||1100)-4);
+ const W={city:190,prod:140,size:110,main:68,prog:74},MIN={city:140,prod:104,size:84,main:50,prog:56},availW=Math.max(600,(body.clientWidth||host.clientWidth||1100)-4);
  const sum=()=>W.city+W.prod+W.size+W.main*main.length+W.prog*prog.length;
  if(sum()>availW){const need=sum()-availW,room={city:W.city-MIN.city,prod:W.prod-MIN.prod,size:W.size-MIN.size,main:(W.main-MIN.main)*main.length,prog:(W.prog-MIN.prog)*prog.length},tot=Object.values(room).reduce((a,b)=>a+b,0),f0=Math.min(1,need/tot);
   W.city-=room.city*f0;W.prod-=room.prod*f0;W.size-=room.size*f0;W.main-=(W.main-MIN.main)*f0;W.prog-=(W.prog-MIN.prog)*f0;}
- for(const x of Object.keys(W))W[x]=Math.floor(W[x]);const tw=sum();
+ /* bila kolom sedikit: lebarkan agar tabel memenuhi layar secara proporsional (tidak menyisakan ruang kosong) */
+ if(sum()<availW){const extra=availW-sum(),nPrice=main.length+prog.length;W.city+=extra*0.24;W.prod+=extra*0.12;W.size+=extra*0.14;const per=extra*0.5/Math.max(1,nPrice);W.main+=per;W.prog+=per;}
+ for(const x of Object.keys(W))W[x]=Math.floor(W[x]);
+ /* kolom program: jangan lebih sempit dari kata terpanjang di judulnya (judul tidak terpotong/terbelah) */
+ const PW=prog.map(c=>Math.max(W.prog,Math.ceil(Math.max(...pretty(c.name).toUpperCase().split(/\s+/).map(w=>w.length))*7.3+16)));
+ const tw=sum()-W.prog*prog.length+PW.reduce((a,b)=>a+b,0);
  const cityCell=r=>{const others=r.cities.filter(c=>c!==BASE_CITY_V107).map(capV107);
   if(r.all)return el('td',{title:r.cities.map(capV107).join(', ')},el('b',{},'Semua kota'),el('small',{class:'pl-cs'},'Makassar & '+(r.cities.length-1)+' kota luar'));
   if(r.hasM)return el('td',{title:r.cities.map(capV107).join(', ')},el('b',{},'Makassar'),others.length?el('small',{class:'pl-cs'},'sama di: '+others.join(', ')):(r.multi?el('small',{class:'pl-cs'},'luar kota beda harga ↓'):''));
   return el('td',{title:r.cities.map(capV107).join(', ')},el('b',{},others.join(', ')),r.onlyHere?el('span',{class:'pl-tag only'},'tidak ada di Makassar'):r.noMks?'':el('span',{class:'pl-tag diff'},'beda dari Makassar'));};
- const tbl=el('table',{class:'pl-all pl-v107','data-enh':'1','data-csv-v39':'1',style:'width:'+tw+'px'},el('colgroup',{},el('col',{style:'width:'+W.city+'px'}),el('col',{style:'width:'+W.prod+'px'}),el('col',{style:'width:'+W.size+'px'}),...main.map(()=>el('col',{style:'width:'+W.main+'px'})),...prog.map(()=>el('col',{style:'width:'+W.prog+'px'}))),
+ const tbl=el('table',{class:'pl-all pl-v107','data-enh':'1','data-csv-v39':'1',style:'width:'+tw+'px'},el('colgroup',{},el('col',{style:'width:'+W.city+'px'}),el('col',{style:'width:'+W.prod+'px'}),el('col',{style:'width:'+W.size+'px'}),...main.map(()=>el('col',{style:'width:'+W.main+'px'})),...prog.map((_,i)=>el('col',{style:'width:'+PW[i]+'px'}))),
   el('thead',{},el('tr',{},el('th',{},'Kota / cabang'),el('th',{},'Produk'),el('th',{},'Ukuran'),...main.map(([,h])=>el('th',{class:'num',style:'white-space:nowrap'},h)),...prog.map(c=>el('th',{class:'num pl-ph'+(c.on?'':' off'),title:c.name+(c.on?' · aktif'+(c.trx?' ('+c.trx.toLocaleString('id-ID')+' transaksi)':''):' · tidak aktif')},pretty(c.name))))),
   el('tbody',{},...page.map((r,i)=>{const prev=page[i-1],same=prev&&prev.category===r.category&&prev.brand===r.brand&&prev.variant===r.variant;
    return el('tr',{class:(r.hasM?'pl-m':'pl-o')+(same?'':' pl-first')},cityCell(r),el('td',{},same?el('span',{class:'pl-ditto'},'〃'):[el('b',{},r.category),el('small',{class:'sub',style:'display:block'},r.brand+(r.variant?' · '+r.variant:''))]),el('td',{},r.sizes.join(' / ')),

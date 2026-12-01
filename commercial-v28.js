@@ -248,7 +248,7 @@ td.sticky1{overflow-wrap:break-word}
     if (!S.key || S.demo) return;
     const r = V28.run, a = V28.active;
     const txt = a ? 'Sinkron Moka berjalan…' : r?.data_until ? 'Moka: data s.d. '+throughLabel(r) : 'Moka: cakupan belum tercatat';
-    bar.append(el('span', { class: 'pill v28-badge ' + (a ? 'neu' : r ? 'ok' : 'neu'), title: r ? 'Terakhir diperbarui ' + dt(r.finished_at) + (r.data_until ? ' · data s.d. ' + dt(r.data_until) : '') : 'Belum ada sinkron Moka', onclick: openSync }, txt));
+    bar.append(el('span', { class: 'pill v28-badge ' + (a ? 'neu' : r ? 'ok' : 'neu'), title: r ? (r.data_until ? 'Data s.d. ' + throughLabel(r) + ' · ' : '') + 'ditarik ' + dt(r.finished_at) : 'Belum ada sinkron Moka', onclick: openSync }, txt));
     if (!viewOnly()) bar.append(el('button', { class: 'btn sm v28-sync-btn' + (a ? ' v28-spin' : ''), type: 'button', onclick: openSync, title: 'Pilih periode dan jenis data Moka yang diperbarui' }, syncIcon(), a ? 'Sinkron…' : 'Sinkron Moka'));
     const u = currentUser();
     if (u) bar.append(el('span', { class: 'v28-user' }, el('span', { class: 'pill neu' }, u.name + (u.role === 'master' ? ' · master' : viewOnly() ? ' · lihat' : '')),
@@ -262,7 +262,7 @@ td.sticky1{overflow-wrap:break-word}
     const r = V28.run, a = V28.active;
     const icon = el('div', { class: 'app-update-icon', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/><path d="M12 7v5l3 2"/></svg>' });
     const until = r?.data_until ? 'Data pilihan s.d. ' + throughLabel(r) : r ? 'Waktu data belum tercatat' : 'Belum ada sinkron penjualan';
-    const meta = [until, r?.components ? 'Jenis: '+r.components.join(', ') : null,
+    const meta = [until, r?.finished_at ? 'ditarik '+dt(r.finished_at)+' ('+ago(r.finished_at)+')' : null, r?.components ? 'Jenis: '+r.components.join(', ') : null,
       r && r.stores_ok != null ? r.stores_ok + ' toko OK' + (r.stores_warn ? ', ' + r.stores_warn + ' menunggu Moka' : '') + (r.stores_error ? ', ' + r.stores_error + ' gagal' : '') : null,
       S.settings?.commercial_price_last_checked_v45 ? 'Price List terakhir dicek: '+dt(S.settings.commercial_price_last_checked_v45) : 'Price List: waktu pemeriksaan belum tercatat',
       S.settings?.commercial_price_last_updated_v45 ? 'Harga terakhir berubah: '+dt(S.settings.commercial_price_last_updated_v45) : null].filter(Boolean).join(' · ');
@@ -277,7 +277,7 @@ td.sticky1{overflow-wrap:break-word}
         V28.lastWarning ? el('div',{class:'meta',style:'color:var(--warn,#a66a04)'},(a?'Percobaan sebelumnya belum lengkap: ':'Sinkron terakhir belum lengkap: ')+String(V28.lastWarning.message||'Periksa log; data belum cocok tidak ditulis.').slice(0,220)) : null,
         V28.tableMissing ? el('div', { class: 'meta', style: 'color:#b67a00' }, 'Status sinkron tidak terbaca. Periksa akses database dan PANDUAN-MOKA-V35.md.') : null),
       el('div', { class: 'acts' },
-        el('span', { class: 'app-update-badge' }, el('span', { class: 'app-update-dot', 'aria-hidden': 'true' }), a ? (a.status==='requested'?'Menunggu':'Berjalan') : V28.lastError?'Gagal sebagian/seluruhnya':V28.lastWarning?'Belum lengkap':r ? ago(r.finished_at) : 'Belum ada'),
+        el('span', { class: 'app-update-badge' }, el('span', { class: 'app-update-dot', 'aria-hidden': 'true' }), a ? (a.status==='requested'?'Menunggu':'Berjalan') : V28.lastError?'Gagal sebagian/seluruhnya':V28.lastWarning?'Belum lengkap':r ? (r.data_until ? 'Data '+throughLabel(r) : 'Tanggal data belum tercatat') : 'Belum ada'),
         viewOnly() ? null : el('button', { class: 'btn pri sm v28-sync-btn' + (a ? ' v28-spin' : ''), type: 'button', onclick: openSync }, syncIcon(), a ? 'Lihat progres' : 'Sinkron sekarang')));
     return node;
   };

@@ -216,7 +216,7 @@ def fetch_store(ll):
 
 
 # ---------- V107: terminal bus & pelabuhan di sekitar toko (OpenStreetMap) ----------
-HUB_R = {"bus": 45000, "port": 90000}
+HUB_R = {"bus": 40000, "port": 70000}
 BUS_PREF = ["regional daya", "malengkeri", "mamboro", "puwatu", "malalayang", "karombasan", "paal 2", "sungai kunjang", "samarinda seberang",
             "lempake", "dangerakko", "bolu", "petta ponggawae", "pekkabata", "sungguminasa", "pallangga"]
 PORT_PREF = ["soekarno", "paotere", "pantoloan", "taipa", "bungkutoko", "nusantara kendari", "kendari", "manado", "bitung", "samarinda", "palaran",
