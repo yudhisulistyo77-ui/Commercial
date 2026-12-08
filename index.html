@@ -2754,7 +2754,7 @@ function pillCell(a){return el('span',{class:'pill ach '+achClass(a),'data-v':a,
 
 /* ---------- ITEM SALES ---------- */
 /* V22: bounded read-only RPC queue, project-local cache and cancellable Item Sales loading. */
-const READ_V22={active:0,limit:3,queue:[],controllers:new Map()};
+const READ_V22={active:0,limit:6,queue:[],controllers:new Map()};
 function readAbortV22(){const e=Error('Pemuatan dibatalkan.');e.name='AbortError';return e;}
 function readRpcV22(fn,args,signal){return new Promise((resolve,reject)=>{if(signal?.aborted){reject(readAbortV22());return;}const job={fn,args,signal,page:S.page,resolve,reject,started:false};job.abort=()=>{if(!job.started){READ_V22.queue=READ_V22.queue.filter(x=>x!==job);reject(readAbortV22());}};signal?.addEventListener('abort',job.abort,{once:true});READ_V22.queue.push(job);readPumpV22();});}
 function readPumpV22(){while(READ_V22.active<READ_V22.limit&&READ_V22.queue.length){const preferred=READ_V22.queue.findIndex(j=>j.page===S.page),job=READ_V22.queue.splice(preferred<0?0:preferred,1)[0];if(job.signal?.aborted){job.reject(readAbortV22());continue;}job.started=true;READ_V22.active++;const controller=new AbortController(),abort=()=>controller.abort();READ_V22.controllers.set(controller,job.page);job.signal?.removeEventListener('abort',job.abort);job.signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(()=>controller.abort(),20000);Promise.resolve().then(()=>DB.rpc(job.fn,job.args,{signal:controller.signal})).then(job.resolve,e=>{if(job.signal?.aborted)job.reject(readAbortV22());else if(controller.signal.aborted)job.reject(Error('Waktu koneksi habis. Coba lagi atau persempit periode.'));else job.reject(e);}).finally(()=>{clearTimeout(timer);READ_V22.controllers.delete(controller);job.signal?.removeEventListener('abort',abort);READ_V22.active--;readPumpV22();});}}
@@ -4959,6 +4959,9 @@ async function topBlock(host,o={}){
       productRollup('category',S.year,m1,m2,{brand:o.brand,category:o.category,limit:o.full?300:60}),
       comparisonItemRows('product',S.year,m1,m2,{brand:o.brand,category:o.category,stores:scopeStoreIds()})
     ]);
+    /* V111: pembanding 2 tahun ke belakang (periode bulan yang sama) */
+    if(o.full){const ld=y=>Promise.all([productRollup('size',y,m1,m2,{brand:o.brand,category:o.category,limit:300}),productRollup('category',y,m1,m2,{brand:o.brand,category:o.category,limit:300}),comparisonItemRows('product',y,m1,m2,{brand:o.brand,category:o.category,stores:scopeStoreIds()})]).catch(()=>[[],[],[]]);
+      o._prev=await Promise.all([ld(S.year-1),ld(S.year-2)]);}
   }
   catch(e){ if(token!==host._renderToken||!host.isConnected)return;host.innerHTML=''; host.append(el('div',{class:'note warn'},'Gagal memuat peringkat produk: '+e.message+
     ' — pastikan migrasi database terbaru sudah dijalankan.')); return; }
@@ -4969,23 +4972,31 @@ async function topBlock(host,o={}){
   const colorRows=colorRowsFromProducts(prodAll), sizeRows=size.filter(r=>r.k!=='(Tanpa size)');
   const totQty=prodAll.reduce((s,r)=>s+r.qty,0), totSales=prodAll.reduce((s,r)=>s+r.sales,0);
   const tops=(rows,n)=>rows.slice().sort((a,b)=>N(b.sales)-N(a.sales)||String(a.k).localeCompare(String(b.k))).slice(0,n);
+  /* V111: kolom pembanding tahun lalu & 2 tahun lalu (net sales, growth) */
+  const P=o._prev,y1=S.year-1,y2=S.year-2,pm=(i,kind)=>{if(!P)return new Map();const [sz,ct,pr]=P[i];const rows=kind==='size'?sz:kind==='category'?ct:kind==='color'?colorRowsFromProducts(pr):pr;return new Map((rows||[]).map(r=>[String(r.k),r]));};
+  const PM={};for(const kind of ['product','color','size','category'])PM[kind]=[pm(0,kind),pm(1,kind)];
+  const cmpHeads=P?[H('NET '+y1,{r:1}),H('GROWTH vs '+y1,{r:1}),H('NET '+y2,{r:1}),H('GROWTH vs '+y2,{r:1})]:[];
+  const cmpCells=(kind,r)=>{if(!P)return [];const a=PM[kind][0].get(String(r.k)),b=PM[kind][1].get(String(r.k));return [a?compact(a.sales):'—',a?growthPill(r.sales,a.sales):'—',b?compact(b.sales):'—',b?growthPill(r.sales,b.sales):'—'];};
   /* item 8: kolom warna dihapus dari Top Product — sudah ada bagian Top Color tersendiri */
-  const pTbl=(rows,n)=>mkTable([H('#',{r:1,w:34}),H('PRODUK',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1})],
-    tops(rows,n).map((r,i)=>[String(i+1),r.k,int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null)]));
-  const cTbl=(rows,n)=>mkTable([H('#',{r:1,w:34}),H('WARNA',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1})],
-    tops(rows,n).map((r,i)=>[String(i+1),colorChip(r.k),int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null)]));
-  const sTbl=(rows,n)=>mkTable([H('#',{r:1,w:34}),H('UKURAN',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1})],
-    tops(rows,n).map((r,i)=>[String(i+1),r.k,int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null)]));
-  const g=el('div',{class:'grid g2'});
+  const pTbl=(rows,n)=>mkTable([H('#',{r:1,w:34}),H('PRODUK',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1}),...cmpHeads],
+    tops(rows,n).map((r,i)=>[String(i+1),r.k,int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null),...cmpCells('product',r)]));
+  const cTbl=(rows,n)=>mkTable([H('#',{r:1,w:34}),H('WARNA',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1}),...cmpHeads],
+    tops(rows,n).map((r,i)=>[String(i+1),colorChip(r.k),int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null),...cmpCells('color',r)]));
+  const sTbl=(rows,n)=>mkTable([H('#',{r:1,w:34}),H('UKURAN',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1}),...cmpHeads],
+    tops(rows,n).map((r,i)=>[String(i+1),r.k,int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null),...cmpCells('size',r)]));
+  if(P){const tot=i=>(P[i][2]||[]).reduce((s,r)=>s+N(r.sales),0),q=i=>(P[i][2]||[]).reduce((s,r)=>s+N(r.qty),0),t1=tot(0),t2=tot(1);
+    host.append(el('div',{class:'grid g4 gauto'},tile('Net sales item '+S.year,compact(totSales),int(totQty)+' item terjual',null),tile('Net sales item '+y1,compact(t1),String(int(q(0)))+' item · '+(t1?(totSales>=t1?'▲ ':'▼ ')+String(pct((totSales-t1)/t1)):'belum ada data'),null),tile('Net sales item '+y2,compact(t2),String(int(q(1)))+' item · '+(t2?(totSales>=t2?'▲ ':'▼ ')+String(pct((totSales-t2)/t2)):'belum ada data'),null),
+      tile('Produk terjual',int(prodAll.length),'vs '+int((P[0][2]||[]).length)+' ('+y1+') · '+int((P[1][2]||[]).length)+' ('+y2+')',null)));}
+  const g=el('div',{class:P?'grid':'grid g2'});
   prod=prodAll;
   g.append(card('Top Product',`${int(prod.length)} produk · urut nilai sales (Rp)`,pTbl(prod,lim)));
   g.append(card('Top Color',`${int(colorRows.length)} warna · tanpa grafik, urut nilai sales (Rp)`,cTbl(colorRows,lim)));
-  g.append(card('Low Product','Sales terendah dari seluruh produk pada filter · bukan stok yang belum pernah terjual',mkTable([H('#',{r:1}),H('PRODUK',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1})],prodAll.slice().sort((a,b)=>a.sales-b.sales||a.k.localeCompare(b.k,'id')).slice(0,lim).map((r,i)=>[String(i+1),r.k,int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null)]))));
+  g.append(card('Low Product','Sales terendah dari seluruh produk pada filter · bukan stok yang belum pernah terjual',mkTable([H('#',{r:1}),H('PRODUK',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1}),...cmpHeads],prodAll.slice().sort((a,b)=>a.sales-b.sales||a.k.localeCompare(b.k,'id')).slice(0,lim).map((r,i)=>[String(i+1),r.k,int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null),...cmpCells('product',r)]))));
   host.append(g);
-  const g2=el('div',{class:'grid g2'});
+  const g2=el('div',{class:P?'grid':'grid g2'});
   g2.append(card('Top Size',`${int(sizeRows.length)} ukuran · tanpa grafik, urut nilai sales (Rp)`,sTbl(sizeRows,lim)));
-  g2.append(card('Top Category',`${int(cat.length)} kategori`,mkTable([H('#',{r:1,w:34}),H('KATEGORI',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1})],
-    tops(cat,lim).map((r,i)=>[String(i+1),r.k,int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null)]))));
+  g2.append(card('Top Category',`${int(cat.length)} kategori`,mkTable([H('#',{r:1,w:34}),H('KATEGORI',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1}),...cmpHeads],
+    tops(cat,lim).map((r,i)=>[String(i+1),r.k,int(r.qty),compact(r.sales),pct(totSales?r.sales/totSales:null),...cmpCells('category',r)]))));
   host.append(g2);
 }
 
@@ -6281,14 +6292,16 @@ function renderBrand(){
   (async()=>{
     try{
       const brandFilter=S.bpBrand||null;
-      const [b0,b1,c0,c1,cb]=await Promise.all([productRollup('brand',S.year,m1,m2,{brand:brandFilter,category:S.bpCat}),productRollup('brand',S.year-1,m1,m2,{brand:brandFilter,category:S.bpCat}),
-        productRollup('category',S.year,m1,m2,{brand:brandFilter,category:S.bpCat,limit:300}),productRollup('category',S.year-1,m1,m2,{brand:brandFilter,category:S.bpCat,limit:300}),loadCatBrand()]);
+      const [b0,b1,c0,c1,cb,b2,c2]=await Promise.all([productRollup('brand',S.year,m1,m2,{brand:brandFilter,category:S.bpCat}),productRollup('brand',S.year-1,m1,m2,{brand:brandFilter,category:S.bpCat}),
+        productRollup('category',S.year,m1,m2,{brand:brandFilter,category:S.bpCat,limit:300}),productRollup('category',S.year-1,m1,m2,{brand:brandFilter,category:S.bpCat,limit:300}),loadCatBrand(),
+        /* V111: 2 tahun ke belakang */
+        productRollup('brand',S.year-2,m1,m2,{brand:brandFilter,category:S.bpCat}).catch(()=>[]),productRollup('category',S.year-2,m1,m2,{brand:brandFilter,category:S.bpCat,limit:300}).catch(()=>[])]);
       if(!host.isConnected)return;host.innerHTML='';
       const tQty=b0.reduce((s,r)=>s+r.qty,0), tSales=b0.reduce((s,r)=>s+r.sales,0);
       const heads=[H('BRAND',{s:1}),H('ITEM SOLD',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1}),H('TARGET',{r:1}),H('ACHIEV',{r:1}),H('GAP',{r:1}),
-        H(`NET ${S.year-1}`,{r:1}),H('GROWTH',{r:1}),H('GAP GROWTH',{r:1}),H('HARGA RATA2',{r:1})];
+        H(`NET ${S.year-1}`,{r:1}),H(`GROWTH vs ${S.year-1}`,{r:1}),H('GAP GROWTH',{r:1}),H(`NET ${S.year-2}`,{r:1}),H(`GROWTH vs ${S.year-2}`,{r:1}),H('HARGA RATA2',{r:1})];
       const cHeads=[H('KATEGORI',{s:1}),H('BRAND'),H('ITEM SOLD',{r:1}),H('REFUND',{r:1}),H('NET SALES',{r:1}),H('SHARE',{r:1}),
-        H(`NET ${S.year-1}`,{r:1}),H('GROWTH',{r:1}),H('GAP GROWTH',{r:1}),H('HARGA RATA2',{r:1})];
+        H(`NET ${S.year-1}`,{r:1}),H(`GROWTH vs ${S.year-1}`,{r:1}),H('GAP GROWTH',{r:1}),H(`NET ${S.year-2}`,{r:1}),H(`GROWTH vs ${S.year-2}`,{r:1}),H('HARGA RATA2',{r:1})];
       if(!b0.length){host.append(el('p',{class:'note'},'Belum ada Item Sales pada filter ini. Pilihan filter dan struktur analisis tetap tersedia.'),el('div',{class:'grid g4'},...['TIGALAPAN','MAMU','MYNO','Total item sales'].map(name=>tile(name,'—','Sumber belum tersedia pada filter ini',null))),card('Performa per brand',ymLabel(S.year,m1,m2),mkTable(heads,[])),chartCard('Achievement brand terhadap TARGET BRAND','Mengikuti filter aktif',el('div',{class:'empty'},'Belum ada realisasi untuk dibandingkan.')),card('Performa kategori',ymLabel(S.year,m1,m2),mkTable(cHeads,[])));return;}
       const order=['TIGALAPAN','MAMU','MYNO','DEFECT','LAINNYA'];
       /* item 8 (ronde ini): urutan brand diurutkan NET SALES terbesar→terkecil, bukan urutan tetap. */
@@ -6307,8 +6320,11 @@ function renderBrand(){
       const maxBrandSales=names.length?Math.max(...names.map(b=>N(get(b0,b).sales))):0;
       const rows=names.map(b=>{ const r=get(b0,b), py=get(b1,b), t=brandTarget(b,S.year,m1,m2);
         return [brandChip(b),int(r.qty),magCell(r.sales,maxBrandSales,compact(r.sales)),pct(tSales?r.sales/tSales:null),compact(t),pillCell(t>0?r.sales/t:null),t>0?compact(r.sales-t):'—',
-          py.sales>0?compact(py.sales):'',growthPill(r.sales,py.sales),gapTxt(r.sales,py.sales),r.qty>0?rp(r.sales/r.qty):'—']; });
-      host.append(card('Performa per brand',ymLabel(S.year,m1,m2)+' · diurutkan net sales terbesar→terkecil',mkTable(heads,rows)));
+          py.sales>0?compact(py.sales):'',growthPill(r.sales,py.sales),gapTxt(r.sales,py.sales),get(b2,b).sales>0?compact(get(b2,b).sales):'',growthPill(r.sales,get(b2,b).sales),r.qty>0?rp(r.sales/r.qty):'—']; });
+      host.append(card('Performa per brand',ymLabel(S.year,m1,m2)+' · diurutkan net sales terbesar→terkecil · dibanding '+(S.year-1)+' & '+(S.year-2)+' periode sama',mkTable(heads,rows)));
+      /* V111: grafik 3 tahun per brand */
+      const ser3=[{name:String(S.year-2),color:'var(--s4)',vals:names.map(b=>N(get(b2,b).sales))},{name:String(S.year-1),color:'var(--target-bar)',vals:names.map(b=>N(get(b1,b).sales))},{name:String(S.year),color:'var(--s1)',vals:names.map(b=>N(get(b0,b).sales))}];
+      if(names.length)host.append(chartCard('Net sales per brand · '+(S.year-2)+' / '+(S.year-1)+' / '+S.year,ymLabel(S.year,m1,m2)+' · bulan yang sama tiap tahun',el('div',{},legend(ser3),groupedBars(names,ser3,{h:280}))));
       /* chart brand vs target */
       const achItems=['TIGALAPAN','MAMU','MYNO','DEFECT'].filter(b=>filterHasV76(brandFilter,b)).map(b=>{ const r=get(b0,b), t=brandTarget(b,S.year,m1,m2);
         return t>0?{label:b,v:r.sales/t,tip:`<div class="row"><span>Net sales</span><span>${compact(r.sales)}</span></div><div class="row"><span>Target</span><span>${compact(t)}</span></div>`}:null; }).filter(Boolean);
@@ -6319,7 +6335,7 @@ function renderBrand(){
       const cTot=c0.reduce((s,r)=>s+r.sales,0);
       const maxCatSales=c0sorted.length?c0sorted[0].sales:0;
       const cRows=c0sorted.map(r=>{ const py=get(c1,r.k); return [brandContributionLinkV78(r.k,{scope:drillScope,category:r.k}),brandChip(selectedCategories(brandFilter).join(' / ')||cb.get(r.k)||'—'),int(r.qty),int(r.refunded),magCell(r.sales,maxCatSales,compact(r.sales)),pct(cTot?r.sales/cTot:null),
-        py.sales>0?compact(py.sales):'',growthPill(r.sales,py.sales),gapTxt(r.sales,py.sales),r.qty>0?rp(r.sales/r.qty):'—']; });
+        py.sales>0?compact(py.sales):'',growthPill(r.sales,py.sales),gapTxt(r.sales,py.sales),get(c2,r.k).sales>0?compact(get(c2,r.k).sales):'',growthPill(r.sales,get(c2,r.k).sales),r.qty>0?rp(r.sales/r.qty):'—']; });
       host.append(chartCard('Net sales per kategori',(selectedCategories(brandFilter).join(', ')||'semua brand')+' · 12 teratas · klik kategori',
         hBars(c0sorted.slice(0,12).map(r=>({label:r.k,v:r.sales,tip:`<div class="row"><span>Net sales</span><span>${compact(r.sales)}</span></div><div class="row"><span>Item sold</span><span>${int(r.qty)}</span></div>`})),{lw:170,onSelect:r=>window.BRAND_DETAIL78?.open({scope:drillScope,category:r.label})})));
       host.append(card('Performa per kategori',`${c0.length} kategori · ${filterValuesV76(brandFilter).join(', ')||'semua brand'} · diurutkan net sales terbesar→terkecil`,mkTable(cHeads,cRows)));
@@ -7351,7 +7367,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="price-list-ui-v24.js?v=110"></script>
 <script src="member-v27.js?v=34"></script>
 <script src="member-ui-v27.js?v=37"></script>
-<script src="commercial-v28.js?v=109"></script>
+<script src="commercial-v28.js?v=111"></script>
 <script src="member-monthly-v37.js?v=38"></script>
 <script src="auth-v58.js?v=69"></script>
 <script src="commercial-v38.js?v=72"></script>
@@ -7365,7 +7381,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="member-data-v49.js?v=63"></script>
 <script src="png-export-v49.js?v=52"></script>
 <script src="navigation-layout-v50.js?v=50"></script>
-<script src="member-sssg-v51.js?v=75"></script>
+<script src="member-sssg-v51.js?v=111"></script>
 <script src="ui-v51.js?v=52"></script>
 <script src="sssg-current-v52.js?v=62"></script>
 <script src="sales-type-v52.js?v=76"></script>
@@ -7373,7 +7389,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="motion-v60.js?v=66"></script>
 <script src="ui-v61.js?v=61"></script>
 <script src="traffic-v62.js?v=76"></script>
-<script src="ui-v62.js?v=73"></script>
+<script src="ui-v62.js?v=111"></script>
 <script src="member-items-v63.js?v=63"></script>
 <script src="member-groups-v90.js?v=90"></script>
 <script src="sheets-dashboard-v64.js?v=93"></script>

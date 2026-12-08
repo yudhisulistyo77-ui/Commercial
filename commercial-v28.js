@@ -70,7 +70,7 @@ td.sticky1{overflow-wrap:break-word}
 .v28-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .v28-seg button{border:0;background:transparent;padding:6px 12px;font-size:12px;cursor:pointer;color:inherit}
 .v28-seg button[aria-pressed="true"]{background:var(--s1,#bd2579);color:#fff}
-.v28-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+.v28-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px}.v111-h{font-size:14px;margin:14px 0 6px}.v111-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.v111-p{text-align:left;border:1px solid var(--ring);background:var(--surface);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;display:flex;flex-direction:column;gap:3px;color:var(--ink)}.v111-p small{color:var(--muted);font-size:11.5px;line-height:1.35}.v111-p[aria-checked=true]{border-color:var(--accent,#4f46e5);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#4f46e5) 25%,transparent);background:color-mix(in srgb,var(--accent,#4f46e5) 6%,var(--surface))}.v111-how{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.v111-opt{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--ring);border-radius:12px;padding:10px 12px;cursor:pointer}.v111-opt span{display:flex;flex-direction:column;gap:2px}.v111-opt small{color:var(--muted);font-size:11.5px}.v111-comps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 12px}.v111-sum{margin:14px 0 8px;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px dashed var(--ring);display:flex;flex-direction:column;gap:5px;font-size:13px}.v111-sum code{font-size:11.5px;background:var(--surface);padding:1px 5px;border-radius:5px}.v111-sched{margin:4px 0 8px;font-size:12.5px}.v111-sched ul{margin:6px 0 0;padding-left:18px}
 .v28-tools .fld{min-width:160px}
 .v28-gate{position:fixed;inset:0;z-index:9999;background:var(--bg,#f5f6f8);display:flex;align-items:center;justify-content:center;padding:20px}
 .v28-gate .card{max-width:420px;width:100%}
@@ -213,11 +213,19 @@ td.sticky1{overflow-wrap:break-word}
   };
 
   /* ------------------------------------------------ data sinkron Moka */
-  const throughDate=r=>r?.data_through||(r?.status==='done'?r?.data_until?.slice(0,10):null)||null;
+  /* V111: tanggal data FINAL. Tarik LIVE memuat hari berjalan → yang final hanya s.d. kemarin dari jam tarik. */
+  const witaDay=ts=>ts?new Date(Date.parse(ts)+8*3600e3).toISOString().slice(0,10):null;
+  const prevDay=d=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()-1);return x.toISOString().slice(0,10);};
+  const throughDate=r=>{let d=r?.data_through||(r?.status==='done'?r?.data_until?.slice(0,10):null)||null;const ran=witaDay(r?.finished_at||r?.started_at);
+    if(d&&ran&&d>=ran)d=prevDay(ran);return d;};
   const throughLabel=r=>throughDate(r)?fmtD.format(new Date(throughDate(r)+'T12:00:00Z')):'belum terkonfirmasi';
   /* tanggal data terbaru: dari cakupan per toko bila tersedia, selain itu dari run terakhir yang bersih */
-  const dataDateV109=()=>{const c=V28.cov,t=throughDate(V28.run);if(c&&c.min&&(!t||c.min>=t))return c.min;if(c&&c.max&&!t)return c.max;return t;};
-  const dataLabelV109=()=>{const d=dataDateV109();if(!d)return null;const c=V28.cov;return fmtD.format(new Date(d+'T12:00:00Z'))+(c&&d===c.today?' (hari ini, s.d. jam sinkron)':'');};
+  const dataDateV109=()=>{const c=V28.cov,t=throughDate(V28.run),yday=prevDay(witaDay(new Date().toISOString()));let d=t;
+    if(c&&c.min&&(!t||c.min>=t))d=c.min;else if(c&&c.max&&!t)d=c.max;if(d&&d>yday)d=yday;return d;};
+  const dataLabelV109=()=>{const d=dataDateV109();if(!d)return null;return fmtD.format(new Date(d+'T12:00:00Z'));};
+  /* keterangan hari berjalan (data sementara dari tarik Cepat/LIVE) */
+  const liveNoteV111=()=>{const lf=V28.lastFinished,today=witaDay(new Date().toISOString());if(!lf||!lf.finished_at||witaDay(lf.finished_at)!==today||!/live/i.test(String(lf.mode||'')))return null;
+    return 'Hari ini sementara s.d. '+new Date(lf.finished_at).toLocaleTimeString('id-ID',{timeZone:'Asia/Makassar',hour:'2-digit',minute:'2-digit'})+' WITA';};
   V28.dataDate=dataDateV109;
   async function loadRuns() {
     if (!S.key || S.demo) { V28.run = null; V28.active = null; return; }
@@ -264,7 +272,7 @@ td.sticky1{overflow-wrap:break-word}
     bar.replaceChildren();
     if (!S.key || S.demo) return;
     const r = V28.run, a = V28.active;
-    const dl = dataLabelV109(), txt = a ? 'Sinkron Moka berjalan…' : dl ? 'Moka: data s.d. '+dl.replace(' (hari ini, s.d. jam sinkron)',' (hari ini)') : 'Moka: cakupan belum tercatat';
+    const dl = dataLabelV109(), txt = a ? 'Sinkron Moka berjalan…' : dl ? 'Moka: data s.d. '+dl : 'Moka: cakupan belum tercatat';
     bar.append(el('span', { class: 'pill v28-badge ' + (a ? 'neu' : (r || dl) ? 'ok' : 'neu'), title: (dl ? 'Data s.d. ' + dl + ' · ' : '') + (V28.lastFinished ? 'sinkron terakhir ' + dt(V28.lastFinished.finished_at) : r ? 'ditarik ' + dt(r.finished_at) : 'Belum ada sinkron Moka'), onclick: openSync }, txt));
     if (!viewOnly()) bar.append(el('button', { class: 'btn sm v28-sync-btn' + (a ? ' v28-spin' : ''), type: 'button', onclick: openSync, title: 'Pilih periode dan jenis data Moka yang diperbarui' }, syncIcon(), a ? 'Sinkron…' : 'Sinkron Moka'));
     const u = currentUser();
@@ -285,7 +293,7 @@ td.sticky1{overflow-wrap:break-word}
     const hrs = lf?.finished_at ? (Date.now() - Date.parse(lf.finished_at)) / 36e5 : null;
     if (hrs != null && hrs > 9) health.push('Sinkron otomatis terakhir selesai ' + ago(lf.finished_at) + ' — jadwal (5× sehari) tampaknya tidak berjalan. Buka GitHub → Actions → "Sinkron Moka POS" dan periksa run terakhir.');
     const dd = dataDateV109(), yday = new Date(Date.now() + 8 * 3600e3 - 864e5).toISOString().slice(0, 10);
-    if (dd && dd < yday) health.push('Data penjualan baru s.d. ' + fmtD.format(new Date(dd + 'T12:00:00Z')) + ' (seharusnya minimal kemarin).');
+    if (dd && dd < (new Date(Date.now()+8*3600e3).getUTCHours() < 6 ? prevDay(yday) : yday)) health.push('Data penjualan baru s.d. ' + fmtD.format(new Date(dd + 'T12:00:00Z')) + ' (seharusnya minimal kemarin).');
     if (c && c.lag.length) health.push('Toko tertinggal: ' + c.lag.slice(0, 6).map(([n, d]) => n + ' s.d. ' + fmtD.format(new Date(d + 'T12:00:00Z'))).join('; ') + (c.lag.length > 6 ? ' …' : ''));
     if (c && c.missing.length && c.missing.length < 8) health.push('Belum ada data 3 minggu terakhir: ' + c.missing.join(', '));
     const meta = [until, lf?.finished_at ? 'sinkron terakhir '+dt(lf.finished_at)+' ('+ago(lf.finished_at)+', '+({done:'sukses',warn:'sebagian',error:'gagal'}[lf.status]||lf.status)+')' : r?.finished_at ? 'ditarik '+dt(r.finished_at)+' ('+ago(r.finished_at)+')' : null, r?.components ? 'Jenis: '+r.components.join(', ') : null,
@@ -296,7 +304,8 @@ td.sticky1{overflow-wrap:break-word}
       el('div', {},
         el('div', { class: 'app-update-eyebrow' }, 'STATUS DATA · MOKA POS'),
         el('div', { class: 'app-update-caption' }, a ? (a.status==='requested'?'Menunggu GitHub Actions…':'Sinkron sedang berjalan…') : 'Cakupan data tersimpan'),
-        el('div', { class: 'big', role: 'status' }, dl ? 'Data s.d. '+dl : 'Cakupan data belum terkonfirmasi'),
+        el('div', { class: 'big', role: 'status' }, dl ? 'Data final s.d. '+dl : 'Cakupan data belum terkonfirmasi'),
+        liveNoteV111() ? el('div', { class: 'meta' }, '＋ ' + liveNoteV111()) : null,
         el('div', { class: 'meta' }, meta),
         ...health.map(h => el('div', { class: 'meta', style: 'color:#b45309;font-weight:600' }, '⚠ ' + h)),
         r?.message?.includes('Member gagal:') ? el('div',{class:'meta',style:'color:#b67a00'},r.message) : null,
@@ -304,7 +313,7 @@ td.sticky1{overflow-wrap:break-word}
         V28.lastWarning ? el('div',{class:'meta',style:'color:var(--warn,#a66a04)'},(a?'Percobaan sebelumnya belum lengkap: ':'Sinkron terakhir belum lengkap: ')+String(V28.lastWarning.message||'Periksa log; data belum cocok tidak ditulis.').slice(0,220)) : null,
         V28.tableMissing ? el('div', { class: 'meta', style: 'color:#b67a00' }, 'Status sinkron tidak terbaca. Periksa akses database dan PANDUAN-MOKA-V35.md.') : null),
       el('div', { class: 'acts' },
-        el('span', { class: 'app-update-badge' }, el('span', { class: 'app-update-dot', 'aria-hidden': 'true' }), a ? (a.status==='requested'?'Menunggu':'Berjalan') : V28.lastError?'Gagal sebagian/seluruhnya':V28.lastWarning?'Belum lengkap':dl ? 'Data '+dl.replace(' (hari ini, s.d. jam sinkron)',' (hari ini)') : r ? 'Tanggal data belum tercatat' : 'Belum ada'),
+        el('span', { class: 'app-update-badge' }, el('span', { class: 'app-update-dot', 'aria-hidden': 'true' }), a ? (a.status==='requested'?'Menunggu':'Berjalan') : V28.lastError?'Gagal sebagian/seluruhnya':V28.lastWarning?'Belum lengkap':dl ? 'Data '+dl : r ? 'Tanggal data belum tercatat' : 'Belum ada'),
         viewOnly() ? null : el('button', { class: 'btn pri sm v28-sync-btn' + (a ? ' v28-spin' : ''), type: 'button', onclick: openSync }, syncIcon(), a ? 'Lihat progres' : 'Sinkron sekarang')));
     return node;
   };
@@ -330,52 +339,75 @@ td.sticky1{overflow-wrap:break-word}
     if (V28.active) { watchRun(V28.active.id, box); return; }
     if (!(await ensurePin(box, () => { modal.remove(); openSync(options); }))) return;
     if (viewOnly()) { box.append(el('p', { class: 'note warn' }, 'Akun Anda hanya untuk melihat data.')); return; }
-    const prev = el('input', { type: 'checkbox' }); prev.checked=true;
+    /* ===== V111: pengaturan tarik data — sama persis dengan form "Run workflow" GitHub ===== */
     const stableEnd=()=>{const d=new Date(todayWita()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);};
-    const selection=opsSelect([['month','Bulan'],['year','Tahun penuh'],['range','Rentang tanggal']], 'month', {'aria-label':'Jenis periode sinkron'});
+    const fmtTgl=v=>new Date(v+'T12:00:00Z').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+    const PRESETS=[
+      ['daily','Harian · s.d. kemarin','FULL bulan berjalan sampai kemarin (data stabil). Sama dengan jadwal 04:37 WITA.'],
+      ['live','Cepat · hari ini','LIVE bulan berjalan sampai jam sekarang (hari ini belum final). Sama dengan jadwal 10:07–22:17 WITA.'],
+      ['month','Bulan tertentu','FULL satu bulan pilihan.'],
+      ['year','Tahun penuh','FULL Januari–Desember tahun pilihan (lama).'],
+      ['range','Rentang tanggal','FULL dari tanggal s.d. tanggal pilihan.']];
+    let preset=options.preset||'daily';
+    const presetBox=el('div',{class:'v111-presets',role:'radiogroup','aria-label':'Jenis periode tarik'});
     const year=opsInput(S.year,'number',{min:2000,max:2100,'aria-label':'Tahun sinkron'});
     const month=opsSelect(MONTHS.map((m,i)=>[i+1,m]),S.month||Number(todayWita().slice(5,7)),{'aria-label':'Bulan sinkron'});
     const from=opsInput(todayWita().slice(0,8)+'01','date',{'aria-label':'Tanggal awal sinkron'});
     const to=opsInput(stableEnd(),'date',{'aria-label':'Tanggal akhir sinkron',max:stableEnd()});
     if(Number(todayWita().slice(8))===1){year.value=Number(stableEnd().slice(0,4));month.value=Number(stableEnd().slice(5,7));from.value=stableEnd().slice(0,8)+'01';}
-    prev.onchange=()=>{to.max=prev.checked?stableEnd():todayWita();if(to.value>to.max)to.value=to.max;};
-    const periodBox=el('div',{class:'v28-tools'},opsField('Periode',selection),opsField('Tahun',year),opsField('Bulan',month),opsField('Dari',from),opsField('Sampai',to));
-    const syncFields=()=>{year.closest('.fld').hidden=selection.value==='range';month.closest('.fld').hidden=selection.value!=='month';from.closest('.fld').hidden=to.closest('.fld').hidden=selection.value!=='range';};selection.onchange=syncFields;syncFields();
-    const library=el('input',{type:'checkbox'});library.checked=priceOnly;library.disabled=priceOnly;if(priceOnly)periodBox.hidden=true;
+    const periodBox=el('div',{class:'v28-tools'},opsField('Tahun',year),opsField('Bulan',month),opsField('Dari',from),opsField('Sampai',to));
+    const howPartial=el('input',{type:'radio',name:'v111-how',value:'partial'}),howFull=el('input',{type:'radio',name:'v111-how',value:'full'});howPartial.checked=true;
+    const howBox=el('div',{class:'v111-how'},el('label',{class:'v111-opt'},howPartial,el('span',{},el('b',{},'Partial (disarankan)'),el('small',{},'Hanya tanggal yang berubah/belum cocok yang ditarik ulang. Lebih cepat.'))),
+      el('label',{class:'v111-opt'},howFull,el('span',{},el('b',{},'Full · tarik ulang semua'),el('small',{},'Semua tanggal pada periode ditarik ulang dari Moka, abaikan checkpoint. Lebih lama; pakai bila angka terasa tidak cocok.'))));
+    const library=el('input',{type:'checkbox'});library.checked=priceOnly;library.disabled=priceOnly;
     const componentInputs=[['sales_type','Sales Type'],['item_sales','Item Sales'],['transactions','Transaksi'],['stock','Stock · snapshot terbaru toko/DC'],['members','Member · Customer List / Purchase History']].map(([key,label])=>{const input=el('input',{type:'checkbox','data-sync-component':key});input.checked=options.memberOnly===true?key==='members':options.stockOnly===true?key==='stock':!['members','stock'].includes(key);if(key==='members')label+=' · Customer Service';return {key,label,input}});
-    const componentBox=el('div',{class:'v28-tools'},...componentInputs.map(c=>el('label',{class:'rowline'},c.input,c.label)));componentBox.hidden=priceOnly;
-    /* V84: setiap komponen berdiri sendiri — Stock tidak lagi dipaksa ikut Sales. Periode hanya relevan untuk Sales/Member. */const syncStockChoice=()=>{periodBox.hidden=priceOnly||!componentInputs.some(c=>c.key!=='stock'&&c.input.checked);};componentInputs.forEach(c=>c.input.onchange=syncStockChoice);syncStockChoice();
-    const skip=el('input',{type:'checkbox'});skip.checked=true;const force=el('input',{type:'checkbox'});
+    const componentBox=el('div',{class:'v111-comps'},...componentInputs.map(c=>el('label',{class:'rowline'},c.input,c.label)),el('label',{class:'rowline'},library,'Item Library / Price List'));
+    const summary=el('div',{class:'v111-sum',role:'status'});
     const err = el('p', { class: 'note warn', role: 'alert' });
-    const start = el('button', { class: 'btn pri v28-sync-btn', type: 'button' }, syncIcon(), ' Mulai sinkron');
-    box.append(
-      periodBox,componentBox,!priceOnly?el('p',{class:'note'},'Pilih satu atau beberapa komponen; yang tidak dicentang tidak diperbarui. Stock = stok saat ini + penjualan 14/30/90 hari (tidak memakai periode di atas). Price List cukup centang Item Library / Price List saja.'):null,!priceOnly?el('p',{class:'note warn'},'Member memakai Customer List dan Purchase History. Uji Member saja untuk satu bulan terlebih dahulu. Akses token dan kelengkapan pagination diperiksa sebelum penulisan; seluruh histori sumber mungkin perlu dibaca meskipun periode tampilan dipersempit.'):null,el('label',{class:'rowline'},library,'Item Library / Price List · manual saja'),
-      el('label',{class:'rowline'},skip,'Lewati periode lama yang sudah lengkap dan cocok'),el('label',{class:'rowline'},force,'Tarik ulang paksa (abaikan checkpoint)'),el('p',{class:'sub'},'Data terbaru tetap diperbarui. Data lama dicek ke ringkasan Moka dan sidik isi database; validasi detail diulang paling lambat 7 hari. Library & Price List tetap diperiksa jika dipilih.'),
-      el('p', {}, priceOnly?'Mengambil Item Library Moka langsung menjadi Price List. Katalog mentah tidak disimpan; harga identik tidak ditulis ulang. DC dilewati.':'Bawaan FULL: data stabil sampai kemarin, sama dengan sinkron GitHub. LIVE hari ini tersedia dengan menonaktifkan opsi di bawah; angka sumber dapat berubah selama penarikan. Data belum cocok tidak disimpan.'),
-      el('label', { class: 'rowline' }, prev, 'FULL · batasi data s.d. kemarin (disarankan). Nonaktifkan untuk LIVE hari ini.'),
-      el('p', { class: 'note' }, 'Cakupan data terakhir: ' + (V28.run ? throughLabel(V28.run) : 'belum ada') + '. Jadwal otomatis dikonfigurasi pukul 04:37 WITA; keberhasilannya mengikuti status proses terakhir.'),
-      err, start);
+    const start = el('button', { class: 'btn pri v28-sync-btn', type: 'button' }, syncIcon(), ' Mulai tarik data');
+    const isLive=()=>preset==='live'||(preset==='range'&&to.value>=todayWita());
+    const buildRequest=()=>{const y=Number(year.value),m=Number(month.value);
+      const selected=componentInputs.filter(c=>c.input.checked).map(c=>c.key),selectedSales=selected.filter(c=>c!=='stock'),effectivePriceOnly=priceOnly||(!selectedSales.length&&library.checked);
+      const r={mode:effectivePriceOnly?'price':(isLive()?'live':'full')+'|'+selectedSales.join(','),include_library:library.checked,skip_unchanged:howPartial.checked,force_refresh:howFull.checked,months:'',date_from:'',date_to:''};
+      if(!effectivePriceOnly){if(preset==='month')r.months=y+'-'+String(m).padStart(2,'0');else if(preset==='year')r.months=y+'-01..'+y+'-12';else if(preset==='range'){r.date_from=from.value;r.date_to=to.value;}}
+      return {r,selected,selectedSales,effectivePriceOnly,y,m};};
+    const periodText=()=>{const t=todayWita(),m1=t.slice(0,8)+'01';
+      if(preset==='daily'){const e=stableEnd();return 'Data '+fmtTgl(Number(t.slice(8))<=3?new Date(Date.UTC(+e.slice(0,4),+e.slice(5,7)-2,1)).toISOString().slice(0,10):e.slice(0,8)+'01')+' – '+fmtTgl(e)+' (sampai kemarin, sudah final)';}
+      if(preset==='live')return 'Data '+fmtTgl(m1)+' – hari ini s.d. jam tarik (hari ini sementara; final setelah tarik Harian besok 04:37)';
+      if(preset==='month')return 'Data '+MONTHS[Number(month.value)-1]+' '+year.value+' (s.d. kemarin bila bulan berjalan)';
+      if(preset==='year')return 'Data Januari–Desember '+year.value+' (s.d. kemarin bila tahun berjalan)';
+      return 'Data '+(from.value?fmtTgl(from.value):'?')+' – '+(to.value?fmtTgl(to.value):'?')+(to.value>=t?' (hari ini sementara)':'');};
+    const paintSummary=()=>{presetBox.querySelectorAll('.v111-p').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.p===preset)));
+      year.closest('.fld').hidden=!['month','year'].includes(preset);month.closest('.fld').hidden=preset!=='month';from.closest('.fld').hidden=to.closest('.fld').hidden=preset!=='range';
+      to.max=todayWita();const salesOn=componentInputs.some(c=>!['stock'].includes(c.key)&&c.input.checked);periodBox.hidden=presetBox.hidden=priceOnly||!salesOn;if(periodBox.hidden)periodBox.hidden=true;
+      const {r}=buildRequest();summary.replaceChildren(el('b',{},'Yang akan dijalankan'),el('div',{},periodText()),
+        el('div',{class:'sub'},'Sama dengan GitHub → Actions → Sinkron Moka POS → Run workflow: ',el('code',{},'mode = '+r.mode),' · ',el('code',{},'months = '+(r.months||'(kosong)')),' · ',el('code',{},'date_from/to = '+(r.date_from?r.date_from+' / '+r.date_to:'(kosong)')),' · ',el('code',{},'skip_unchanged = '+r.skip_unchanged),' · ',el('code',{},'force_refresh = '+r.force_refresh),' · ',el('code',{},'include_library = '+r.include_library)));};
+    PRESETS.forEach(([k,t,d])=>presetBox.append(el('button',{type:'button',class:'v111-p',role:'radio','data-p':k,onclick:()=>{preset=k;paintSummary();}},el('b',{},t),el('small',{},d))));
+    [year,month,from,to,howPartial,howFull,library,...componentInputs.map(c=>c.input)].forEach(x=>x.addEventListener('change',paintSummary));
+    const sched=el('details',{class:'v111-sched'},el('summary',{},'Jadwal otomatis (GitHub)'),el('ul',{},el('li',{},'04:37 WITA · Harian FULL bulan berjalan s.d. kemarin + Stock (data final kemarin).'),el('li',{},'10:07 · 13:07 · 16:07 · 19:07 · 22:17 WITA · Cepat LIVE hari ini (angka hari ini sementara).'),el('li',{},'Tanggal di Dashboard = tanggal data yang sudah final, bukan jam tarik.')));
+    box.append(...[
+      priceOnly?null:el('h3',{class:'v111-h'},'1. Periode data'),priceOnly?null:presetBox,priceOnly?null:periodBox,
+      priceOnly?null:el('h3',{class:'v111-h'},'2. Cara tarik'),priceOnly?null:howBox,
+      priceOnly?null:el('h3',{class:'v111-h'},'3. Data yang ditarik'),priceOnly?null:componentBox,
+      priceOnly?el('p', {}, 'Mengambil Item Library Moka langsung menjadi Price List. Katalog mentah tidak disimpan; harga identik tidak ditulis ulang. DC dilewati.'):null,
+      priceOnly?null:summary,priceOnly?null:sched,
+      priceOnly?null:el('p',{class:'note warn'},'Member memakai Customer List dan Purchase History; uji Member untuk satu bulan dulu. Stock tidak memakai periode (selalu stok terbaru + penjualan 14/30/90 hari).'),
+      el('p', { class: 'note' }, 'Data final terakhir: ' + (V28.dataDate&&V28.dataDate() ? fmtTgl(V28.dataDate()) : V28.run ? throughLabel(V28.run) : 'belum ada') + '.'),
+      err, start].filter(Boolean));
+    paintSummary();
     if(!priceOnly){
       const checkStatus=el('p',{class:'note',role:'status'}),checkButton=el('button',{class:'btn',type:'button'},'Periksa koneksi API Member');
       checkButton.onclick=async()=>{checkButton.disabled=true;checkStatus.replaceChildren();try{const data=await V28.checkMemberSource();checkStatus.append('Pemeriksaan API diminta. Buka ',el('a',{href:data.workflow_url,target:'_blank',rel:'noopener noreferrer'},'hasil GitHub Actions'),', lalu unduh artifact moka-member-check. Belum melakukan sinkron Member.');}catch(e){checkStatus.textContent=e.message;checkButton.disabled=false;}};
       box.append(checkButton,checkStatus);
     }
-    if(priceOnly){skip.closest('label').hidden=true;force.closest('label').hidden=true;prev.closest('label').hidden=true;}
     start.onclick = async () => {
       start.disabled = true; err.textContent = '';
       try {
-        const y=Number(year.value),m=Number(month.value);
-        const selected=componentInputs.filter(c=>c.input.checked).map(c=>c.key),wantsStock=!priceOnly&&selected.includes('stock'),selectedSales=selected.filter(c=>c!=='stock'),hasSales=selectedSales.some(c=>['sales_type','item_sales','transactions'].includes(c)),effectivePriceOnly=priceOnly||(!selectedSales.length&&library.checked);
+        const {r:request,selected,selectedSales,effectivePriceOnly,y}=buildRequest(),wantsStock=!priceOnly&&selected.includes('stock');
         if(wantsStock&&!selectedSales.length&&!library.checked){if(!window.STOCK78?.requestSync)throw Error('Unggah stock-v84.js terlebih dahulu.');if(STOCK78.requested)throw Error('Stock sudah diminta; lihat progres pada menu Stock.');await STOCK78.requestSync(err,start);return;}
         if(!priceOnly&&!selected.length&&!library.checked)throw Error('Pilih minimal satu jenis data.');
-        const request={mode:effectivePriceOnly?'price':(prev.checked?'full':'live')+'|'+selectedSales.join(','),include_library:library.checked,skip_unchanged:skip.checked,force_refresh:force.checked,months:'',date_from:'',date_to:''};
-        if(!effectivePriceOnly&&selection.value==='range'){
-          if(!/^\d{4}-\d{2}-\d{2}$/.test(from.value)||!/^\d{4}-\d{2}-\d{2}$/.test(to.value)||from.value>to.value||to.value>(prev.checked?stableEnd():todayWita()))throw Error('Rentang tanggal tidak valid atau melewati batas mode yang dipilih.');
-          request.date_from=from.value;request.date_to=to.value;
-        }else if(!effectivePriceOnly){
-          if(!Number.isInteger(y)||y<2000||y>2100)throw Error('Tahun tidak valid.');
-          request.months=selection.value==='year'?y+'-01..'+y+'-12':y+'-'+String(m).padStart(2,'0');
-        }
+        if(!effectivePriceOnly&&preset==='range'&&(!/^\d{4}-\d{2}-\d{2}$/.test(from.value)||!/^\d{4}-\d{2}-\d{2}$/.test(to.value)||from.value>to.value||to.value>todayWita()))throw Error('Rentang tanggal tidak valid.');
+        if(!effectivePriceOnly&&['month','year'].includes(preset)&&(!Number.isInteger(y)||y<2000||y>2100))throw Error('Tahun tidak valid.');
         const token = await masterToken();
         const headers = window.AUTH58 ? DB.h() : { apikey: S.key, 'Content-Type': 'application/json', 'x-commercial-pin-session': token };
         if (!window.AUTH58 && /^eyJ/.test(S.key)) headers.Authorization = 'Bearer ' + S.key;

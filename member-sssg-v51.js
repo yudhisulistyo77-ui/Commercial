@@ -12,6 +12,16 @@ PICK.list=()=>[...PICK.keys];
 PICK.since={from:'',to:''}; // filter "Member sejak" per bulan (YYYY-MM), berlaku di semua tab
 PICK.sinceArgs=()=>({p_since_from:PICK.since.from?PICK.since.from+'-01':null,p_since_to:PICK.since.to?PICK.since.to+'-01':null});
 PICK.sinceOk=d=>{if(!PICK.since.from&&!PICK.since.to)return true;const m=String(d||'').slice(0,7);if(!m)return false;return (!PICK.since.from||m>=PICK.since.from)&&(!PICK.since.to||m<=PICK.since.to)};
+/* V111: "Member sejak" untuk tahun pembanding.
+   same  = member yang sama di semua tahun (filter sama)
+   shift = digeser mundur sesuai tahun pembanding (umur member setara: 2026←Jan–Des 2025 ⇒ 2025←Jan–Des 2024)
+   manual= rentang sendiri untuk tahun pembanding */
+PICK.cmpSince={mode:'same',from:'',to:''};
+const shiftYm=(ym,k)=>ym?(Number(ym.slice(0,4))-k)+ym.slice(4):'';
+PICK.sinceFor=(k)=>{if(!k||PICK.cmpSince.mode==='same')return PICK.sinceArgs();
+ if(PICK.cmpSince.mode==='shift')return {p_since_from:PICK.since.from?shiftYm(PICK.since.from,k)+'-01':null,p_since_to:PICK.since.to?shiftYm(PICK.since.to,k)+'-01':null};
+ const f=PICK.cmpSince.from?shiftYm(PICK.cmpSince.from,k-1):'',t=PICK.cmpSince.to?shiftYm(PICK.cmpSince.to,k-1):'';return {p_since_from:f?f+'-01':null,p_since_to:t?t+'-01':null};};
+PICK.cmpSinceActive=()=>PICK.cmpSince.mode==='shift'&&(PICK.since.from||PICK.since.to)||PICK.cmpSince.mode==='manual'&&(PICK.cmpSince.from||PICK.cmpSince.to||PICK.since.from||PICK.since.to);
 PICK.cities=[]; // filter kota (berlaku di semua tab)
 const cityKey=c=>String(c||'').trim().replace(/\s+/g,' ').toUpperCase();
 PICK.cityArgs=()=>({p_cities:PICK.cities.length?PICK.cities:null});
@@ -47,7 +57,16 @@ PICK.picker=function(onChange){
  multiSelectDropdown(storeBox,(S.stores||[]).map(s=>({value:String(s.id),label:s.name})),storeList(),arr=>{S.store=arr.join(',');onChange('stores')},{allLabel:'Semua cabang yang diizinkan'});
  const paintCities=()=>multiSelectDropdown(cityBox,(CITY_LIST||[]).map(c=>({value:c.city,label:c.city+' · '+Number(c.members).toLocaleString('id-ID')})),PICK.cities,arr=>{PICK.cities=arr;onChange('cities')},{allLabel:'Semua kota'});
  paintCities();if(!CITY_LIST)masterRpc('commercial_member_cities_v51',{p_stores:null}).then(list=>{CITY_LIST=list||[];if(cityBox.isConnected)paintCities()}).catch(()=>{});
- box.append(el('div',{class:'mpick-row-v51'},el('div',{class:'fld',style:'min-width:220px'},el('label',{},'Cabang'),storeBox),el('div',{class:'fld',style:'min-width:220px'},el('label',{},'Kota member'),cityBox)),el('div',{class:'mpick-row-v51'},el('div',{class:'fld',style:'flex:1 1 360px'},el('label',{},'Pilih member (bisa lebih dari satu) · berlaku di semua tab Member'),input),el('div',{class:'fld'},el('label',{},'Member sejak · dari bulan'),sf),el('div',{class:'fld'},el('label',{},'sampai bulan'),st),clearSince),results,chips);const advanced=el('details',{class:'member-advanced-v63'},el('summary',{},'Filter member sejak'));advanced.append(el('div',{class:'mpick-row-v51'},sf.closest('.fld'),st.closest('.fld'),clearSince));box.append(advanced);
+ box.append(el('div',{class:'mpick-row-v51'},el('div',{class:'fld',style:'min-width:220px'},el('label',{},'Cabang'),storeBox),el('div',{class:'fld',style:'min-width:220px'},el('label',{},'Kota member'),cityBox)),el('div',{class:'mpick-row-v51'},el('div',{class:'fld',style:'flex:1 1 360px'},el('label',{},'Pilih member (bisa lebih dari satu) · berlaku di semua tab Member'),input),el('div',{class:'fld'},el('label',{},'Member sejak · dari bulan'),sf),el('div',{class:'fld'},el('label',{},'sampai bulan'),st),clearSince),results,chips);const cmode=opsSelect([['same','Sama · member yang sama di semua tahun'],['shift','Geser ikut tahun pembanding (umur member setara)'],['manual','Atur sendiri untuk tahun pembanding']],PICK.cmpSince.mode,{'aria-label':'Member sejak di tahun pembanding'});
+ const cf=opsInput(PICK.cmpSince.from,'month',{'aria-label':'Tahun pembanding: member sejak dari bulan'}),ct=opsInput(PICK.cmpSince.to,'month',{'aria-label':'Tahun pembanding: member sejak sampai bulan'});
+ const cHint=el('p',{class:'sub',style:'margin:4px 0 0'});
+ const paintC=()=>{cf.closest('.fld').hidden=ct.closest('.fld').hidden=cmode.value!=='manual';const a=PICK.since.from||'awal',b=PICK.since.to||'sekarang';
+  cHint.textContent=cmode.value==='same'?'Tahun berjalan & pembanding memakai member sejak '+a+' s.d. '+b+'.':cmode.value==='shift'?'Tahun pembanding memakai rentang yang digeser 1 tahun per tahun mundur (mis. '+(PICK.since.from?shiftYm(PICK.since.from,1):'awal')+' s.d. '+(PICK.since.to?shiftYm(PICK.since.to,1):'sekarang')+' untuk tahun lalu).':'Tahun lalu memakai rentang di atas; 2 tahun lalu digeser 1 tahun lagi.';};
+ cmode.onchange=()=>{PICK.cmpSince.mode=cmode.value;paintC();onChange()};
+ const applyC=()=>{let a=cf.value,b=ct.value;if(a&&b&&a>b)[a,b]=[b,a];PICK.cmpSince.from=a;PICK.cmpSince.to=b;paintC();onChange()};cf.onchange=applyC;ct.onchange=applyC;
+ const advanced=el('details',{class:'member-advanced-v63',open:PICK.cmpSince.mode!=='same'||PICK.since.from||PICK.since.to?'':null},el('summary',{},'Filter member sejak (tahun berjalan & tahun pembanding)'));
+ advanced.append(el('div',{class:'mpick-row-v51'},el('b',{style:'align-self:center'},'Tahun berjalan:'),sf.closest('.fld'),st.closest('.fld'),clearSince),
+  el('div',{class:'mpick-row-v51'},el('b',{style:'align-self:center'},'Tahun pembanding:'),opsField('Member sejak di tahun pembanding',cmode),opsField('dari bulan',cf),opsField('sampai bulan',ct)),cHint);box.append(advanced);paintC();
  return box;
 };
 
@@ -107,6 +126,13 @@ function memberRows(d,list,withRank,foot=null){
  return {heads,rows,foot:f};
 }
 
+/* V111: angka tahun pembanding diambil dengan filter "member sejak" khusus tahun itu, lalu digabung per tahun */
+async function mergeCmpSinceV111(d,base,y3){const ys=(d.years||[]).map(Number).filter(y=>y<y3);
+ const extra=await Promise.all(ys.map(y=>masterRpc('commercial_member_sssg_v51',{...base,...PICK.sinceFor(y3-y),p_query:null,p_sort:ST.sort,p_limit:1,p_offset:0}).then(x=>[y,x])));
+ for(const [y,x] of extra){if(!x)continue;d.totals=d.totals||{};d.totals[y]=x.totals?.[y]??null;d.periods=d.periods||{};if(x.periods?.[y])d.periods[y]=x.periods[y];
+  for(const k of ['store_year','months']){if(Array.isArray(d[k])||Array.isArray(x[k]))d[k]=[...(d[k]||[]).filter(r=>Number(r.y)!==y),...(x[k]||[]).filter(r=>Number(r.y)===y)];}
+  const have=new Set((d.stores||[]).map(s=>Number(s.id)));for(const s of x.stores||[])if(!have.has(Number(s.id)))(d.stores=d.stores||[]).push(s);}
+ const sa=PICK.sinceFor(1);d._cmpSinceNote='Tahun pembanding memakai filter member sejak '+(sa.p_since_from?sa.p_since_from.slice(0,7):'awal')+' s.d. '+(sa.p_since_to?sa.p_since_to.slice(0,7):'sekarang')+(ys.length>1?' (2 tahun lalu digeser 1 tahun lagi)':'')+'. Ringkasan, per toko & per bulan memakai filter masing-masing tahun; tabel per member tetap memakai member tahun berjalan.';}
 async function show(host,opts={}){
  const epoch=++ST.epoch;host.replaceChildren();if(window.MEMBER_ANALYTICS_V39?.state)MEMBER_ANALYTICS_V39.state._keepComparison=false;
  let scope;try{scope=windowArgs()}catch(e){host.append(el('p',{class:'note warn'},e.message));return}const {st,w,y3}=scope;const rerender=()=>{ST.page=0;show(host,opts)};
@@ -121,8 +147,9 @@ async function show(host,opts={}){
  host.append(controls,el('div',{class:'member-filters-v27'},opsField('Perbandingan',compare),opsField('Acuan Top / Low',rankYear),opsField('Top / Low',rank),opsField('Kelompok',kind)));
  const status=el('p',{class:'note',role:'status'},'Memuat SSSG Member…'),result=el('div',{class:'v40-profile-result'});host.append(status,result);
  const base={...comparisonArgs(),p_rank:ST.rank,p_rank_year:ST.rankYear};
- let d;try{d=await masterRpc('commercial_member_sssg_v51',{...base,p_query:ST.query||null,p_sort:ST.sort,p_limit:ST.limit,p_offset:ST.page*ST.limit})}catch(e){status.classList.add('warn');status.textContent='SSSG Member belum dapat dimuat: '+e.message+'. Jalankan MEMBER-SSSG-V51.sql di Supabase.';return}
- if(epoch!==ST.epoch||(!host.isConnected||S.page!=='members'))return;ST.data=d;const audit=auditNote(d);if(audit)result.append(audit);
+ let d;try{d=await masterRpc('commercial_member_sssg_v51',{...base,p_query:ST.query||null,p_sort:ST.sort,p_limit:ST.limit,p_offset:ST.page*ST.limit});
+  if(PICK.cmpSinceActive())await mergeCmpSinceV111(d,base,y3);}catch(e){status.classList.add('warn');status.textContent='SSSG Member belum dapat dimuat: '+e.message+'. Jalankan MEMBER-SSSG-V51.sql di Supabase.';return}
+ if(epoch!==ST.epoch||(!host.isConnected||S.page!=='members'))return;ST.data=d;const audit=auditNote(d);if(audit)result.append(audit);if(d._cmpSinceNote)result.append(el('p',{class:'note'},'ℹ '+d._cmpSinceNote));
  NODATA.clear();for(const y of (d.years||[]).map(Number))if(!(Number(d.periods?.[y]?.covered)>0)&&d.totals?.[y]==null)NODATA.add(y);
  const ys=yearCols(d),ry=Number(d.rank_year),[yb,ya]=[ys.at(-1),ys.at(-2)],periods=d.periods||{},tot=y=>d.totals?.[y]||{};
  const label=y=>{const p=periods[y];return p?p.from.slice(5).split('-').reverse().join('/')+' – '+p.to.slice(5).split('-').reverse().join('/')+'/'+y:''};
