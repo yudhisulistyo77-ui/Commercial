@@ -15,7 +15,7 @@ const DEF={open:'10:00',close:'22:00',shifts:{P:['09:30','17:30'],M:['12:00','20
 const M={tab:'plan',store:null,season:'high',planYear:null,cache:new Map(),epoch:0};
 const $$=(s,r=document)=>r.querySelector(s);
 const clone=o=>JSON.parse(JSON.stringify(o));
-function cfg(){let v={};try{v=JSON.parse(S.settings?.[KEY]||'{}')||{};}catch{}const c=Object.assign(clone(DEF),v);for(const k of ['shifts','middle','minStaff','runnerMin','dm'])c[k]=Object.assign(clone(DEF[k]),v[k]||{});c.months=v.months||{};c.stores=v.stores||{};c.actual=v.actual||{};c.ov=v.ov||{};return c;}
+function cfg(){let v={};try{v=JSON.parse(S.settings?.[KEY]||'{}')||{};}catch{}const c=Object.assign(clone(DEF),v);for(const k of ['shifts','middle','minStaff','runnerMin','dm'])c[k]=Object.assign(clone(DEF[k]),v[k]||{});c.months=v.months||{};c.stores=v.stores||{};c.actual=v.actual||{};c.ov=v.ov||{};c.rosterOv=v.rosterOv||{};c.shiftOv=v.shiftOv||{};return c;}
 async function saveCfg(c){const value=JSON.stringify(c);await DB.write('app_settings',[{key:KEY,value}],'key');S.settings=S.settings||{};S.settings[KEY]=value;}
 const hm=t=>{const [h,m]=String(t||'0:0').split(':').map(Number);return (h||0)+(m||0)/60;};
 const fmtH=h=>String(Math.floor(h)).padStart(2,'0')+':'+String(Math.round((h%1)*60)).padStart(2,'0');
@@ -58,7 +58,9 @@ function storeCfg(c,sid){return Object.assign({open:c.open,close:c.close,ash:nul
 function avgMonthlySales(sid,refYear){const by=salesBy(sid),v=[...Array(12)].map((_,i)=>by.get(refYear+'-'+(i+1))||0).filter(x=>x>0);return v.length?v.reduce((a,b)=>a+b,0)/v.length:0;}
 
 /* ---------- penyusunan shift ---------- */
-function shiftList(c,season,close){const out=[['P','Pagi',...c.shifts.P.map(hm)]];if(c.middle[season])out.push(['M','Middle',...c.shifts.M.map(hm)]);out.push(['S','Siang',...c.shifts.S.map(hm)]);return out;}
+/* V114: jam shift & pemakaian Middle bisa diatur per toko per musim (c.shiftOv[toko][musim]) */
+function shiftCfg(c,sid,season){const o=c.shiftOv?.[sid]?.[season]||{};return {P:o.P||c.shifts.P,M:o.M||c.shifts.M,S:o.S||c.shifts.S,middle:o.middle!=null?!!o.middle:!!c.middle[season]};}
+function shiftList(c,season,sid){const f=shiftCfg(c,sid,season),out=[['P','Pagi',...f.P.map(hm)]];if(f.middle)out.push(['M','Middle',...f.M.map(hm)]);out.push(['S','Siang',...f.S.map(hm)]);return out;}
 function covers(sh,h){return sh[2]<=h&&sh[3]>=h+1;}
 function solve(need,shifts){const n=Object.fromEntries(shifts.map(s=>[s[0],0]));const hours=Object.keys(need).map(Number);
   const only=(code)=>hours.filter(h=>{const cov=shifts.filter(s=>covers(s,h));return cov.length===1&&cov[0][0]===code;});
@@ -67,7 +69,7 @@ function solve(need,shifts){const n=Object.fromEntries(shifts.map(s=>[s[0],0]));
   const mid=shifts.find(s=>s[0]==='M');if(mid)n.M=Math.max(0,...hours.filter(h=>covers(mid,h)).map(deficit));
   for(const h of hours){const d=deficit(h);if(d>0){const cov=shifts.filter(s=>covers(s,h));const t=cov.find(s=>s[0]==='M')||cov.find(s=>s[0]==='S')||cov[0];if(t)n[t[0]]+=d;}}
   return n;}
-function compose(c,sid,season,seasonArr,refYear,hourly){const pf=profile(c,sid,season,seasonArr,refYear,hourly),sc=storeCfg(c,sid),shifts=shiftList(c,season);
+function compose(c,sid,season,seasonArr,refYear,hourly){const pf=profile(c,sid,season,seasonArr,refYear,hourly),sc=storeCfg(c,sid),shifts=shiftList(c,season,sid);
   const avgS=avgMonthlySales(sid,refYear),ash=sc.ash!=null&&sc.ash!==''?Number(sc.ash):c.ashMode==='always'?1:c.ashMode==='never'?0:(avgS>=c.ashThreshold?1:0);
   const dm=sc.dm!=null&&sc.dm!==''?Number(sc.dm):Number(c.dm[season]||0);
   const out={season,source:pf.res.source,months:pf.months,shifts,days:{},hc:{},avgSales:avgS};
@@ -78,7 +80,9 @@ function compose(c,sid,season,seasonArr,refYear,hourly){const pf=profile(c,sid,s
     const roster={};for(const s of shifts)roster[s[0]]={sh:0,ash:0,staff:st[s[0]]||0,cs:cs[s[0]]||0,dm:0,runner:0};
     roster.P.sh=1;if(ash)roster.S.ash=1;roster.P.dm=dm;
     for(let i=0;i<runnerN;i++){const order=[shifts.find(s=>s[0]==='M')?'M':'S','P','S'];roster[order[i%order.length]].runner++;}
-    out.days[dt]={profile:P,csNeed,stNeed,roster,trx,items,peak};}
+    /* V114: jumlah per shift yang diedit manual (c.rosterOv[toko][musim][jenis hari][shift][jabatan]) */
+    const ro=c.rosterOv?.[sid]?.[season]?.[dt]||{};const auto=JSON.parse(JSON.stringify(roster));for(const sc0 of Object.keys(roster))for(const [k] of ROLES){const v=ro[sc0]?.[k];if(v!=null&&v!=='')roster[sc0][k]=Math.max(0,Number(v)||0);}
+    out.days[dt]={profile:P,csNeed,stNeed,roster,auto,trx,items,peak};}
   /* headcount: man-day per minggu ÷ hari kerja, + cadangan absen */
   const wk=(dt,role)=>Object.values(out.days[dt].roster).reduce((a,r)=>a+r[role],0);
   for(const [role] of ROLES){const manDays=4*wk('weekday',role)+3*wk('weekend',role),peakDay=Math.max(wk('weekday',role),wk('weekend',role));
@@ -96,13 +100,15 @@ async function show(){const p=$$('#p-mpp');if(!p)return;const epoch=++M.epoch;pa
   const yearSel=opsSelect([nowY-1,nowY,nowY+1].map(y=>[y,'Plan '+y]),M.planYear,{'aria-label':'Tahun plan MPP'});yearSel.onchange=()=>{M.planYear=Number(yearSel.value);show();};
   const storeSel=opsSelect([['all','Semua toko'],...list.map(s=>[s.id,s.name])],M.store,{'aria-label':'Filter toko MPP'});storeSel.onchange=()=>{M.store=storeSel.value==='all'?'all':Number(storeSel.value);show();};
   p.replaceChildren(el('div',{class:'phead'},el('div',{},el('h1',{},'Mapping MPP'),el('p',{},'Man Power Planning per toko · acuan data '+refYear+' · Store Head, Ass. Store Head, Staff, CS, DM, Runner')),
-    el('div',{class:'mpp-filters'},opsField('Toko',storeSel),opsField('Tahun plan',yearSel))),tabs());
+    el('div',{class:'mpp-filters'},opsField('Toko',storeSel),opsField('Tahun plan',yearSel),
+      M.tab==='set'?null:el('button',{type:'button',class:'btn '+(M.edit?'pri':''),'aria-pressed':String(!!M.edit),title:M.edit?'Kunci tabel kembali':'Buka kunci supaya angka MPP & shifting bisa diubah',onclick:()=>{if(M.edit&&document.querySelector('#p-mpp input.dirty')&&!confirm('Ada perubahan yang belum disimpan. Tutup mode edit dan buang perubahan?'))return;M.edit=!M.edit;show();}},M.edit?'✓ Selesai edit':'✎ Edit MPP'))),
+    M.edit?el('p',{class:'note mpp-editnote'},'Mode edit aktif — ubah angka di tabel lalu klik Simpan pada tabel tersebut. Semua tab MPP langsung memakai angka terbaru.'):null,tabs());
   const body=el('div',{class:'mpp-body'},el('p',{class:'sub'},'Menghitung kebutuhan karyawan…'));p.append(body);
   if(!list.length){body.replaceChildren(el('div',{class:'empty'},el('b',{},'Belum ada data toko'),'Muat data terlebih dahulu.'));return;}
   if(M.tab==='set'){body.replaceChildren(settingsView(c,list));return;}
   let hourly={};try{hourly=await loadHourly(refYear,list.map(s=>s.id));}catch{}
   if(epoch!==M.epoch||!p.isConnected)return;
-  const si=seasonIndex(c,refYear);
+  const si=seasonIndex(c,refYear);M.lastSi=si;
   const comp={};for(const s of list){comp[s.id]={};for(const se of ['low','normal','high'])comp[s.id][se]=compose(c,s.id,se,si.season,refYear,hourly);}
   const scope=M.store==='all'?list:list.filter(s=>Number(s.id)===Number(M.store));
   body.replaceChildren(M.tab==='plan'?planView(c,scope,si,comp,refYear):seasonView(c,scope,list,si,comp,M.tab,refYear));}
@@ -122,7 +128,7 @@ function editGrid(c,scope,si,comp){const wrap=el('div',{class:'mpp-gridwrap'}),t
     const recalc=()=>{let sum=0;totCells.forEach((td,i)=>{let t=0;for(const [k] of ROLES){const inp=tb.querySelector(`input[data-sid="${s.id}"][data-m="${i+1}"][data-k="${k}"]`);t+=Number(inp.value===''?inp.placeholder:inp.value)||0;}td.textContent=t;sum+=t;});totRow.lastChild.textContent=(sum/12).toFixed(1);};
     ROLES.forEach(([k,l],ri)=>{const tr=el('tr',{});if(ri===0)tr.append(el('td',{rowspan:String(ROLES.length+1),class:'mpp-store'},s.name));tr.append(el('td',{},l));let sum=0;
       for(let i=0;i<12;i++){const a=autoHc(comp,si,s.id,i)[k],ov=c.ov?.[s.id]?.[i+1]?.[k],v=ov!=null&&ov!==''?Number(ov):a;sum+=v;
-        const inp=el('input',{type:'number',min:'0',step:'1',value:ov!=null&&ov!==''?String(ov):'',placeholder:String(a),title:'Otomatis: '+a,'aria-label':s.name+' '+l+' '+MONTHS[i],'data-sid':String(s.id),'data-m':String(i+1),'data-k':k,class:ov!=null&&ov!==''?'ov':''});
+        const inp=el('input',{type:'number',min:'0',step:'1',value:ov!=null&&ov!==''?String(ov):'',placeholder:String(a),title:'Otomatis: '+a,'aria-label':s.name+' '+l+' '+MONTHS[i],'data-sid':String(s.id),'data-m':String(i+1),'data-k':k,class:ov!=null&&ov!==''?'ov':'',disabled:M.edit?null:''});
         inp.oninput=()=>{const key=s.id+'|'+(i+1)+'|'+k,val=inp.value.trim();const orig=ov!=null&&ov!==''?String(ov):'';if(val===orig)pending.delete(key);else pending.set(key,{sid:s.id,m:i+1,k,v:val===''?null:Math.max(0,Math.round(Number(val)))});inp.classList.toggle('ov',val!==''&&Number(val)!==a);inp.classList.toggle('dirty',pending.has(key));recalc();refresh();};
         tr.append(el('td',{},inp));}
       tr.append(el('td',{class:'num'},(sum/12).toFixed(1)));tb.append(tr);});
@@ -132,7 +138,7 @@ function editGrid(c,scope,si,comp){const wrap=el('div',{class:'mpp-gridwrap'}),t
   const resetAll=el('button',{class:'btn',type:'button'},'Hapus semua edit manual'+(scope.length===1?' toko ini':''));
   resetAll.onclick=async()=>{if(!confirm('Kembalikan MPP '+(scope.length===1?scope[0].name:'semua toko')+' ke hitungan otomatis?'))return;try{await saveOv(ov=>{for(const s of scope)delete ov[s.id];});toast('Edit manual dihapus.');show();}catch(e){toast('Gagal: '+e.message);}};
   wrap.append(tbl);refresh();
-  return card('Edit MPP per bulan · '+(scope.length===1?scope[0].name:'semua toko'),'angka di tabel = MPP plan; ketik untuk mengubah · titik warna di bulan = musim',wrap,el('div',{class:'rowline mpp-actions'},save,undo,resetAll,status));}
+  return card('MPP per bulan · '+(scope.length===1?scope[0].name:'semua toko'),M.edit?'mode edit · ketik angka lalu Simpan · titik warna di bulan = musim':'terkunci · klik ✎ Edit MPP di kanan atas untuk mengubah · sel oranye = diedit manual',wrap,M.edit?el('div',{class:'rowline mpp-actions'},save,undo,resetAll,status):null);}
 
 function planView(c,scope,si,comp,refYear){const box=el('div',{class:'mpp-body'});
   const est=scope.filter(s=>comp[s.id].high.source!=='moka').map(s=>s.name);
@@ -153,6 +159,40 @@ function planView(c,scope,si,comp,refYear){const box=el('div',{class:'mpp-body'}
   box.append(el('p',{class:'note'},'Cara hitung otomatis: kebutuhan per jam dari rata-rata transaksi Moka '+refYear+' (bulan sesuai musim; Sen–Kam vs Jum–Min) × growth '+c.growth+'%. CS = transaksi/jam ÷ '+c.csCap+'; Staff = transaksi/jam ÷ '+c.staffRatio+' (min '+c.minStaff.low+'/'+c.minStaff.high+' per jam low/high); Runner = item/hari ÷ '+c.runnerItems+'. Headcount Staff/CS/Runner = man-day per minggu ÷ '+c.workdays+' hari kerja + cadangan absen '+c.absence+'%. Angka yang diedit di tabel menggantikan hasil otomatis untuk bulan itu.'));
   return box;}
 
+/* V114: tabel shifting — terkunci; di mode edit jumlah per shift × jabatan, jam shift & shift Middle bisa diubah */
+function rosterCard(c,sid,season,o,dt,lbl,eff){const d=o.days[dt],sf=shiftCfg(c,sid,season);
+  const sub=Math.round(d.trx).toLocaleString('id-ID')+' transaksi/hari · ±'+Math.round(d.items).toLocaleString('id-ID')+' item/hari · puncak '+Math.round(d.peak)+' trx/jam';
+  const fromShift=k=>Object.values(d.roster).reduce((a,r)=>a+r[k],0);
+  if(!M.edit){const rows=o.shifts.map(s=>{const r=d.roster[s[0]],a=d.auto[s[0]];const tot=ROLES.reduce((x,[k])=>x+r[k],0);return [el('b',{},s[1]),fmtH(s[2])+'–'+fmtH(s[3]),...ROLES.map(([k])=>el('span',{class:r[k]!==a[k]?'mpp-ovtxt':''},r[k]?String(r[k]):'—')),el('b',{},String(tot))];});
+    return card('Shifting · '+lbl,sub,mkTable([H('SHIFT',{s:1}),H('JAM'),...ROLES.map(([,l])=>H(l.toUpperCase(),{r:1})),H('TOTAL',{r:1})],rows),el('p',{class:'sub',style:'margin:6px 0 0'},'Baris TOTAL = orang on duty per hari. Angka oranye = diedit manual. Istirahat 1 jam diatur bergantian.'));}
+  const pending={roster:{},shift:{}};let dirty=false;const tbl=el('table',{class:'mpp-grid','data-enh':'1'}),tb=el('tbody'),foot=el('tr',{class:'mpp-sub'});
+  tbl.append(el('thead',{},el('tr',{},el('th',{},'SHIFT'),el('th',{},'MULAI'),el('th',{},'SELESAI'),...ROLES.map(([,l])=>el('th',{},l.toUpperCase())),el('th',{},'TOTAL'))),tb,el('tfoot',{},foot));
+  const save=el('button',{class:'btn pri',type:'button',disabled:''},'Simpan shifting'),status=el('span',{class:'sub'},'Ubah jumlah orang per shift atau jam shift, lalu Simpan. Headcount MPP ikut dihitung ulang.');
+  const mark=()=>{dirty=true;save.disabled=false;status.textContent='Ada perubahan — belum disimpan';};
+  const recalc=()=>{const sums=ROLES.map(([k])=>[...tb.querySelectorAll(`input[data-k="${k}"]`)].reduce((a,i)=>a+(Number(i.value)||0),0));foot.replaceChildren(el('td',{},'On duty / hari'),el('td'),el('td'),...sums.map(v=>el('td',{},String(v))),el('td',{},String(sums.reduce((a,b)=>a+b,0))));
+    for(const tr of tb.rows){const t=[...tr.querySelectorAll('input[data-k]')].reduce((a,i)=>a+(Number(i.value)||0),0);tr.lastChild.textContent=t;}};
+  const allShifts=[['P','Pagi'],['M','Middle'],['S','Siang']];
+  for(const [code,name] of allShifts){const on=o.shifts.find(x=>x[0]===code);if(!on&&code!=='M')continue;
+    const tr=el('tr',{class:on?'':'mpp-off'});const times=sf[code];
+    const t0=el('input',{type:'time',value:times[0],'aria-label':name+' mulai',class:'mpp-time'}),t1=el('input',{type:'time',value:times[1],'aria-label':name+' selesai',class:'mpp-time'});
+    for(const t of [t0,t1])t.oninput=()=>{pending.shift[code]=[t0.value,t1.value];t.classList.add('dirty');mark();};
+    let label=el('b',{},name);
+    if(code==='M'){const cb=el('input',{type:'checkbox'});cb.checked=!!on;cb.onchange=()=>{pending.shift.middle=cb.checked;mark();status.textContent='Shift Middle '+(cb.checked?'dipakai':'tidak dipakai')+' — simpan untuk menghitung ulang';};label=el('label',{class:'rowline',style:'gap:6px'},cb,el('b',{},'Middle'));}
+    tr.append(el('td',{},label),el('td',{},t0),el('td',{},t1));
+    for(const [k,l] of ROLES){const v=on?d.roster[code][k]:0,a=on?d.auto[code][k]:0;const inp=el('input',{type:'number',min:'0',step:'1',value:String(v),title:'Otomatis: '+a,'aria-label':name+' '+l,'data-k':k,class:v!==a?'ov':'',disabled:on?null:''});
+      inp.oninput=()=>{((pending.roster[code]=pending.roster[code]||{})[k])=inp.value===''?null:Math.max(0,Math.round(Number(inp.value)));inp.classList.add('dirty');mark();recalc();};tr.append(el('td',{},inp));}
+    tr.append(el('td',{class:'num'}));tb.append(tr);}
+  recalc();
+  save.onclick=async()=>{save.disabled=true;try{const c2=cfg();
+    if(Object.keys(pending.roster).length){const r=(((c2.rosterOv[sid]=c2.rosterOv[sid]||{})[season]=c2.rosterOv[sid][season]||{})[dt]=c2.rosterOv[sid][season][dt]||{});
+      for(const [code,obj] of Object.entries(pending.roster)){r[code]=r[code]||{};for(const [k,v] of Object.entries(obj)){const a=d.auto[code]?.[k];if(v==null||v===a)delete r[code][k];else r[code][k]=v;}if(!Object.keys(r[code]).length)delete r[code];}}
+    if(Object.keys(pending.shift).length){const so=((c2.shiftOv[sid]=c2.shiftOv[sid]||{})[season]=c2.shiftOv[sid][season]||{});Object.assign(so,pending.shift);}
+    /* agar sinkron: angka MPP bulanan hasil edit manual untuk musim ini dihapus sehingga headcount mengikuti shifting baru */
+    const months=(M.lastSi?.season||[]).map((x,i)=>x===season?i+1:null).filter(Boolean);for(const m of months)if(c2.ov?.[sid]?.[m])delete c2.ov[sid][m];
+    await saveCfg(c2);toast('Shifting tersimpan · MPP '+SEASON_LBL[season]+' season dihitung ulang.');show();}catch(e){toast('Gagal simpan: '+e.message);save.disabled=false;}};
+  const reset=el('button',{class:'btn',type:'button'},'Kembalikan otomatis');reset.onclick=async()=>{try{const c2=cfg();if(c2.rosterOv?.[sid]?.[season])delete c2.rosterOv[sid][season][dt];if(c2.shiftOv?.[sid])delete c2.shiftOv[sid][season];await saveCfg(c2);toast('Shifting kembali ke hitungan otomatis.');show();}catch(e){toast('Gagal: '+e.message);}};
+  return card('Shifting · '+lbl+' · edit',sub,el('div',{class:'mpp-gridwrap'},tbl),el('div',{class:'rowline mpp-actions'},save,el('button',{class:'btn',type:'button',onclick:()=>show()},'Batalkan'),reset,status),
+    el('p',{class:'sub',style:'margin:6px 0 0'},'Jam shift & pemakaian Middle berlaku untuk toko ini di '+SEASON_LBL[season]+' season (hari biasa & akhir pekan). Headcount = man-day per minggu ÷ '+c.workdays+' hari kerja + cadangan '+c.absence+'%.'));}
 function seasonView(c,scope,list,si,comp,season,refYear){const box=el('div',{class:'mpp-body'});
   const mIdx=si.season.map((s,i)=>s===season?i:null).filter(x=>x!=null);
   box.append(el('div',{class:'sub'},'Bulan '+SEASON_LBL[season]+' season: '+(mIdx.length?mIdx.map(i=>MON3[i]).join(', '):'(tidak ada bulan — memakai rata-rata setahun)')));
@@ -165,12 +205,12 @@ function seasonView(c,scope,list,si,comp,season,refYear){const box=el('div',{cla
     tr.append(el('td',{},el('a',{href:'#',onclick:e=>{e.preventDefault();M.store=s.id;show();}},s.name)));
     const recalc=()=>{totTd.textContent=[...tr.querySelectorAll('input')].reduce((a,i)=>a+(Number(i.value===''?i.placeholder:i.value)||0),0);};
     for(const [k,l] of ROLES){const a=o.hc[k],ovs=mIdx.map(i=>c.ov?.[s.id]?.[i+1]?.[k]).filter(v=>v!=null&&v!==''),same=ovs.length===mIdx.length&&ovs.every(v=>Number(v)===Number(ovs[0])),cur=ovs.length?(same?String(ovs[0]):''):'';
-      const inp=el('input',{type:'number',min:'0',step:'1',value:cur,placeholder:String(a),title:'Otomatis: '+a+(ovs.length&&!same?' · ada edit berbeda per bulan':''),'aria-label':s.name+' '+l,class:ovs.length?'ov':''});
+      const inp=el('input',{type:'number',min:'0',step:'1',value:cur,placeholder:String(a),title:'Otomatis: '+a+(ovs.length&&!same?' · ada edit berbeda per bulan':''),'aria-label':s.name+' '+l,class:ovs.length?'ov':'',disabled:M.edit?null:''});
       inp.oninput=()=>{const key=s.id+'|'+k;pending.set(key,{sid:s.id,k,v:inp.value.trim()===''?null:Math.max(0,Math.round(Number(inp.value)))});inp.classList.add('dirty');save.disabled=false;status.textContent=pending.size+' sel diubah — belum disimpan';recalc();};
       tr.append(el('td',{},inp));}
     tr.append(totTd,el('td',{class:'num'},Math.round(o.days.weekday.trx).toLocaleString('id-ID')),el('td',{class:'num'},Math.round(o.days.weekend.trx).toLocaleString('id-ID')),el('td',{},pkh?fmtH(+pkh[0])+'–'+fmtH(+pkh[0]+1):'—'));tb.append(tr);recalc();}
   save.onclick=async()=>{save.disabled=true;try{await saveOv(ov=>{for(const x of pending.values())for(const i of (mIdx.length?mIdx:[...Array(12).keys()])){const a=(ov[x.sid]=ov[x.sid]||{}),b=(a[i+1]=a[i+1]||{});b[x.k]=x.v;}});toast('MPP '+SEASON_LBL[season]+' season tersimpan.');show();}catch(e){toast('Gagal simpan: '+e.message);save.disabled=false;}};
-  box.append(card('Komposisi '+SEASON_LBL[season]+' season · '+(scope.length===1?scope[0].name:'semua toko'),'angka abu-abu = hitungan otomatis · ketik untuk mengubah · klik nama toko untuk rincian shift',el('div',{class:'mpp-gridwrap'},tbl),el('div',{class:'rowline mpp-actions'},save,el('button',{class:'btn',type:'button',onclick:()=>show()},'Batalkan'),status)));
+  box.append(card('Komposisi '+SEASON_LBL[season]+' season · '+(scope.length===1?scope[0].name:'semua toko'),'angka abu-abu = hitungan otomatis · ketik untuk mengubah · klik nama toko untuk rincian shift',el('div',{class:'mpp-gridwrap'},tbl),M.edit?el('div',{class:'rowline mpp-actions'},save,el('button',{class:'btn',type:'button',onclick:()=>show()},'Batalkan'),status):null));
   if(scope.length!==1){box.append(el('p',{class:'note'},'Pilih satu toko pada filter Toko (atau klik nama toko) untuk melihat rincian shifting Pagi / Middle / Siang dan kebutuhan per jam.'));return box;}
   const sid=scope[0].id,o=comp[sid][season],sc=storeCfg(c,sid),eff=effHc(c,comp,si,sid,ref);
   box.append(el('h2',{class:'sec-v110'},storeName(sid)+' · '+SEASON_LBL[season]+' season'),
@@ -178,8 +218,7 @@ function seasonView(c,scope,list,si,comp,season,refYear){const box=el('div',{cla
   if(eff.edited)box.append(el('p',{class:'note'},'Ada angka MPP yang diedit manual. Rincian shift di bawah tetap memperlihatkan kebutuhan hasil hitung (dasar penempatan); sesuaikan jumlah per shift dengan angka MPP yang diedit.'));
   if(o.source!=='moka')box.append(el('p',{class:'note warn'},'Data transaksi per jam '+refYear+' toko ini belum ada; kebutuhan memakai estimasi.'));
   for(const [dt,lbl] of [['weekday','Hari biasa (Senin–Kamis)'],['weekend','Akhir pekan & Jumat (Jumat–Minggu)']]){const d=o.days[dt];
-    const rows=o.shifts.map(s=>{const r=d.roster[s[0]];const tot=ROLES.reduce((a,[k])=>a+r[k],0);return [el('b',{},s[1]),fmtH(s[2])+'–'+fmtH(s[3]),...ROLES.map(([k])=>r[k]?String(r[k]):'—'),el('b',{},String(tot))];});
-    box.append(card('Shifting · '+lbl,Math.round(d.trx).toLocaleString('id-ID')+' transaksi/hari · ±'+Math.round(d.items).toLocaleString('id-ID')+' item/hari · puncak '+Math.round(d.peak)+' trx/jam',mkTable([H('SHIFT',{s:1}),H('JAM'),...ROLES.map(([,l])=>H(l.toUpperCase(),{r:1})),H('TOTAL',{r:1})],rows)),el('p',{class:'sub',style:'margin:-6px 0 0'},'Baris TOTAL = jumlah orang on duty per hari. Istirahat 1 jam diatur bergantian supaya lantai & kasir tidak kosong.'));
+    box.append(rosterCard(c,sid,season,o,dt,lbl,eff));
     const hrs=Object.keys(d.profile).map(Number).sort((a,b)=>a-b),mx=Math.max(1,...hrs.map(h=>d.profile[h].trx));
     box.append(card('Kebutuhan per jam · '+lbl,'jumlah orang on duty per jam vs kebutuhan',mkTable([H('JAM',{s:1}),H('TRX/JAM',{r:1}),H('BUTUH CS',{r:1}),H('BUTUH STAFF',{r:1}),...o.shifts.map(s=>H(s[1].toUpperCase(),{r:1})),H('CS ON DUTY',{r:1}),H('STAFF ON DUTY',{r:1}),H('STATUS')],
       hrs.map(h=>{const on=o.shifts.filter(s=>covers(s,h)),cs=on.reduce((a,s)=>a+d.roster[s[0]].cs,0),st=on.reduce((a,s)=>a+d.roster[s[0]].staff,0),ok=cs>=d.csNeed[h]&&st>=d.stNeed[h];
@@ -232,6 +271,6 @@ function settingsView(c,list){const box=el('div');const f={};
 window.MPP112={show,compose,solve,cfg};
 const css=document.createElement('style');css.textContent=`.mpp-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.mpp-tab{border:1px solid var(--ring);background:var(--surface);border-radius:999px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}.mpp-tab.on{background:var(--accent,#4f46e5);border-color:var(--accent,#4f46e5);color:#fff}
 .mpp-body{display:flex;flex-direction:column;gap:14px}.mpp-months{display:grid;grid-template-columns:repeat(12,minmax(70px,1fr));gap:6px;overflow-x:auto}.mpp-mon{display:flex;flex-direction:column;align-items:center;gap:4px;border:2px solid var(--ring);border-radius:12px;padding:8px 4px;background:var(--surface);cursor:pointer;font:inherit;color:var(--ink)}.mpp-mon small{font-size:10.5px;color:var(--muted)}.mpp-man{color:#b45309!important;font-weight:700}
-.mpp-bars{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;align-items:end;height:220px;padding-top:8px}.mpp-bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}.mpp-bar span{width:70%;min-height:3px;border-radius:6px 6px 0 0}.mpp-bar b{font-size:12px}.mpp-bar small{font-size:11px;color:var(--muted)}.mpp-filters{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.mpp-filters select{min-width:200px}.mpp-gridwrap{overflow:auto;max-height:calc(100vh - 160px);border:1px solid var(--ring);border-radius:12px}.mpp-grid{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}.mpp-grid th{position:sticky;top:0;z-index:2;background:var(--surface-2);padding:7px 6px;text-align:center;font-size:11px;white-space:nowrap;border-bottom:1px solid var(--ring)}.mpp-grid td{padding:3px 4px;border-bottom:1px solid var(--ring);text-align:center;white-space:nowrap}.mpp-grid td:first-child,.mpp-grid th:first-child{text-align:left}.mpp-grid .mpp-store{font-weight:700;vertical-align:top;background:var(--surface);min-width:150px;white-space:normal}.mpp-grid input{width:52px;padding:4px 5px;text-align:center;border:1px solid var(--ring);border-radius:7px;background:var(--surface);font:inherit;color:var(--ink)}.mpp-grid input::placeholder{color:var(--ink);opacity:.75}.mpp-grid input.ov{background:#fff7ed;border-color:#fb923c;color:#9a3412;font-weight:700}.mpp-grid input.dirty{box-shadow:0 0 0 2px #fdba74}.mpp-grid .mpp-sub td{background:var(--surface-2);font-weight:700}.mpp-sd{display:block;width:6px;height:6px;border-radius:50%;margin:3px auto 0}.mpp-actions{margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center}.mpp-chip{display:inline-block;border:1px solid;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}.mpp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 14px}
+.mpp-bars{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;align-items:end;height:220px;padding-top:8px}.mpp-bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}.mpp-bar span{width:70%;min-height:3px;border-radius:6px 6px 0 0}.mpp-bar b{font-size:12px}.mpp-bar small{font-size:11px;color:var(--muted)}.mpp-filters{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.mpp-filters select{min-width:200px}.mpp-gridwrap{border:1px solid var(--ring);border-radius:12px}.mpp-gridwrap .tw{margin:0}.mpp-grid{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}.mpp-grid th{position:sticky;top:0;z-index:2;background:var(--surface-2);padding:7px 6px;text-align:center;font-size:11px;white-space:nowrap;border-bottom:1px solid var(--ring)}.mpp-grid td{padding:3px 4px;border-bottom:1px solid var(--ring);text-align:center;white-space:nowrap}.mpp-grid td:first-child,.mpp-grid th:first-child{text-align:left}.mpp-grid .mpp-store{font-weight:700;vertical-align:top;background:var(--surface);min-width:150px;white-space:normal}.mpp-grid input{width:52px;padding:4px 5px;text-align:center;border:1px solid var(--ring);border-radius:7px;background:var(--surface);font:inherit;color:var(--ink)}.mpp-grid input::placeholder{color:var(--ink);opacity:.75}.mpp-grid input.ov{background:#fff7ed;border-color:#fb923c;color:#9a3412;font-weight:700}.mpp-grid input.dirty{box-shadow:0 0 0 2px #fdba74}.mpp-grid .mpp-sub td{background:var(--surface-2);font-weight:700}.mpp-sd{display:block;width:6px;height:6px;border-radius:50%;margin:3px auto 0}.mpp-actions{margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center}.mpp-editnote{margin:0 0 10px}.mpp-ovtxt{color:#c2410c;font-weight:800}.mpp-grid input:disabled{background:transparent;border-color:transparent;opacity:1;color:var(--ink)}.mpp-grid input.ov:disabled{color:#c2410c;font-weight:800;background:transparent}.mpp-grid input.mpp-time{width:118px}.mpp-grid tfoot td{background:var(--surface-2);font-weight:700;position:sticky;bottom:0}.mpp-off td{opacity:.55}.mpp-chip{display:inline-block;border:1px solid;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}.mpp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 14px}
 @media(max-width:900px){.mpp-months{grid-template-columns:repeat(6,minmax(64px,1fr))}}`;document.head.append(css);
 })();
