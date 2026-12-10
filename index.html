@@ -890,7 +890,7 @@ html .page.on .metric-export-toolbar,.metric-export-toolbar{margin:0 0 8px!impor
     <section class="page" id="p-h2h"></section>
     <section class="page" id="p-program"></section>
     <section class="page" id="p-bazar"></section>
-    <section class="page" id="p-pica"></section><section class="page" id="p-peta"></section><section class="page" id="p-office"></section>
+    <section class="page" id="p-pica"></section><section class="page" id="p-peta"></section><section class="page" id="p-mpp"></section><section class="page" id="p-office"></section>
     <section class="page" id="p-trx"></section>
     <section class="page" id="p-kpi"></section>
     <section class="page" id="p-datatrack"></section>
@@ -1308,6 +1308,7 @@ const PAGES = [
   {id:'kpi',   t:'KPI',             ic:'kpi'},
   {id:'datatrack', t:'Tracking Data', ic:'datatrack'},
   {g:'Produktivitas'},
+  {id:'mpp',t:'Mapping MPP',ic:'kpi'},  // V112: Man Power Planning per toko
   {id:'links',t:'Pusat Link',ic:'pdca'},
   {id:'schedule',t:'Schedule Management',ic:'datatrack'},
   {id:'tasks',t:'Daily Task',ic:'pica'},
@@ -1353,7 +1354,7 @@ function buildNav(){
    ("tahun berjalan" UNTUK HALAMAN SELAIN H2H), dipakai oleh seluruh fungsi agregasi lama tanpa
    perubahan. Memilih >1 tahun menambah kartu perbandingan tambahan di dash/sales (lihat
    multiYearCompare()) tanpa mengubah logika agregasi satu-tahun yang sudah ada. */
-const FILTER_VISIBILITY={peta:[],office:[],stock:[],masterinput:[], review:['brand','spv','store'],links:[],schedule:[],tasks:[],
+const FILTER_VISIBILITY={peta:[],mpp:[],office:[],stock:[],masterinput:[], review:['brand','spv','store'],links:[],schedule:[],tasks:[],
   dash:['year','month','range','brand','spv','store'], sales:['year','month','range','brand','spv','store'],
   trx:['year','month','range','brand','spv','store'], mkt:['year','month','range','brand','spv','store'],
   brand:['year','month','range','spv','store'],
@@ -2243,6 +2244,7 @@ function render(){
   if(S.page==='stock'){renderStock();return;}
   if(S.page==='office'){if(window.OFFICE96)OFFICE96.show();return;}
   if(S.page==='peta'){if(window.MAP103)MAP103.show();return;}
+  if(S.page==='mpp'){if(window.MPP112)MPP112.show();else{parkFilters();$('#p-mpp').replaceChildren(el('div',{class:'empty'},el('b',{},'Modul MPP belum termuat'),'Unggah mpp-v112.js lalu muat ulang.'));}return;}
   if(['links','schedule','tasks','review'].includes(S.page)){({review:renderReview,links:renderLinks,schedule:()=>renderOps('schedule'),tasks:()=>renderOps('task')})[S.page]();renderMappingNotice();return;}
   if(!S.ready){ document.querySelectorAll('.page').forEach(p=>{ if(p.id!=='p-set') p.innerHTML=''; });
     const t=$('#p-'+S.page); if(S.page!=='set') t.append(el('div',{class:'empty'},el('b',{},'Data belum termuat'),'Periksa URL dan anon key di Pengaturan, lalu tekan Muat ulang.'));
@@ -7402,6 +7404,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="visit-v87.js?v=96"></script>
 <script src="office-v96.js?v=109"></script>
 <script src="map-v103.js?v=109"></script>
+<script src="mpp-v112.js?v=112"></script>
 <script src="map-poi-v104.js?v=109"></script>
 <script src="holiday-v104.js?v=109"></script>
 </body>
