@@ -96,6 +96,14 @@ OUT_DIR = env("OUTPUT_DIR", "moka-sync-output")
 STEP_SUMMARY = os.environ.get("GITHUB_STEP_SUMMARY")
 LAG_RETRY_WAIT = int(env("LAG_RETRY_WAIT", "180" if MODE == "full" else "45"))
 LAG_MAX_SHARE = float(env("LAG_MAX_SHARE", "0.02" if MODE == "full" else "0.05"))
+# V113: LIVE — transaksi susulan (kasir offline/sinkron terlambat) masuk saat data sedang ditarik.
+LIVE_RETRIES = int(env("LIVE_RETRIES", "2"))
+LIVE_RETRY_WAIT = int(env("LIVE_RETRY_WAIT", "25"))
+
+
+def _mismatch_only(res):
+    errs = res.get("errors") or []
+    return bool(errs) and all(("!=" in e) or ("LIVE berubah" in e) or ("Selisih sumber" in e) for e in errs)
 try:
     BRANDS = {**DEFAULT_BRANDS, **json.loads(env("BRAND_MAP", "{}"))}
 except ValueError:
@@ -694,7 +702,17 @@ def _process(ctx, outlet, sid, period, t0):
         except Exception as e:
             log('Cek cepat tidak tersedia; tarik detail '+outlet['name']+': '+type(e).__name__)
     res = fetch_store_month(ctx, outlet, sid, period)
-    if res["status"] == "ERROR" and res.get("lag"):
+    if MODE == "live" and res["status"] == "ERROR" and _mismatch_only(res):
+        # V113: tunggu transaksi susulan selesai masuk, lalu tarik ulang (maks LIVE_RETRIES kali)
+        for i in range(LIVE_RETRIES):
+            log(f"  ↻ {outlet['name']}: transaksi masih masuk saat ditarik ({res['errors'][0][:90]}); ulang {i + 1}/{LIVE_RETRIES} dalam {LIVE_RETRY_WAIT} dtk")
+            time.sleep(LIVE_RETRY_WAIT)
+            res = fetch_store_month(ctx, outlet, sid, period)
+            if res["status"] != "ERROR" or not _mismatch_only(res):
+                break
+        if res["status"] == "OK":
+            res.setdefault("notes", []).append("Cocok setelah menunggu transaksi susulan masuk.")
+    elif res["status"] == "ERROR" and res.get("lag"):
         time.sleep(LAG_RETRY_WAIT)
         res = fetch_store_month(ctx, outlet, sid, period)
     # V85: Hari ini (LIVE) masih bergerak di Moka — Sales Summary dan detail diambil pada detik yang
@@ -702,6 +720,11 @@ def _process(ctx, outlet, sid, period, t0):
     # dicocokkan terpisah; bila tepat, bulan disimpan s.d. kemarin dan hari ini diulang pada sinkron berikutnya.
     if res["status"] == "ERROR" and MODE == "live" and d2 == ctx.now.date() and d2 > d1 and not env('SYNC_FROM'):
         closed = fetch_store_month(ctx, outlet, sid, (y, m, d1, d2 - timedelta(days=1)))
+        if closed["status"] == "ERROR" and _mismatch_only(closed):
+            # transaksi susulan untuk hari yang sudah tutup: cocokkan per hari
+            classify_lag(closed) if closed.get("lag") else closed.update(status="WARN")
+            if closed["status"] == "WARN":
+                reconcile_by_day(ctx, closed, outlet)
         if closed["status"] == "OK":
             closed["notes"] = [f"Hari ini ({d2:%d/%m}) masih berjalan di Moka ({res['errors'][0][:140]}); "
                                f"disimpan terverifikasi s.d. {d2 - timedelta(days=1):%d/%m}, hari ini diperbarui pada sinkron berikutnya."]
@@ -711,6 +734,11 @@ def _process(ctx, outlet, sid, period, t0):
         classify_lag(res)
     if res["status"] == "WARN":
         reconcile_by_day(ctx, res, outlet)
+    if MODE == "live" and res["status"] == "ERROR" and _mismatch_only(res):
+        # V113: bukan kegagalan — data lama dipertahankan, hari ini/hari susulan diulang otomatis.
+        res["status"] = "WARN"; res["live_pending"] = True
+        res["errors"] = ["Transaksi susulan masih masuk dari kasir saat ditarik (" + res["errors"][0][:120] + "). "
+                         "Data lama dipertahankan; diulang otomatis pada sinkron berikutnya dan dipastikan final oleh tarik Harian 04:37."]
     res["seconds"] = round(time.time() - t0, 1)
     return res
 
@@ -1092,7 +1120,10 @@ def main():
 
     ok = [r for r in results if r["status"] == "OK"]
     unchanged = [r for r in results if r["status"] == "UNCHANGED"]
-    wr = [r for r in results if r["status"] == "WARN"]
+    wr = [r for r in results if r["status"] == "WARN" and not r.get("live_pending")]
+    live_pending = [r for r in results if r.get("live_pending")]
+    if live_pending:
+        log("Info LIVE: " + ", ".join(r["outlet"] for r in live_pending) + " — transaksi susulan masih masuk; data lama dipertahankan & diulang otomatis.")
     sales_bad = [r for r in results if r["status"] == "ERROR"]
     library_bad = [r for r in item_results if r["status"] == "ERROR" and r.get("phase")!="price_list"]
     price_saved=sum(r["status"]=="saved" for r in price_results)
@@ -1116,9 +1147,9 @@ def main():
     run_update(status="error" if bad or rebuild_error or (member_blocked and not SALES_COMPONENTS) else "warn" if wr or member_blocked or (member_result and member_result["status"]=="WARN") else "done",
                progress={"phase":"finished","done":len(results),"total":len(results)},
                finished_at=datetime.now(timezone.utc).isoformat(), data_until=data_until.isoformat() if (results or member_result) and not bad and not wr and not rebuild_error and not member_blocked and not (member_result and member_result["status"]!="OK") else None,
-               data_through=final_end.isoformat() if (results or member_result) and not bad and not wr and not rebuild_error and not member_error and not (member_result and member_result["status"]!="OK") else None, components=sorted(COMPONENTS) if not PRICE_ONLY else ["price_list"],
+               data_through=final_end.isoformat() if (results or member_result) and not bad and not wr and not live_pending and not rebuild_error and not member_error and not (member_result and member_result["status"]!="OK") else None, components=sorted(COMPONENTS) if not PRICE_ONLY else ["price_list"],
                stores_ok=len(ok)+len(unchanged)+(len(mapped) if member_result and not results else 0), stores_warn=len(wr), stores_error=len(bad),
-               message=(("Member gagal: "+member_error+". " if member_error else (f"Member API OK: {member_result['customers']} customer, {member_result['receipts']} nota/refund, {member_result['unmapped_payments']} pembayaran belum terpetakan. " if member_result else "")) + f"Komponen {','.join(sorted(COMPONENTS))}; Sales: {len(ok)} OK, {len(unchanged)} dilewati (sesuai), {len(wr)} menunggu Moka, {len(sales_bad)} gagal; Price List {price_saved} diperbarui, {price_same} sama, {price_skipped} dilewati, {len(price_errors)} gagal; library: {len(library_ok)} OK, {len(library_bad)} gagal" + ("; hitung ulang sales gagal: " + rebuild_error[:160] if rebuild_error else "") +
+               message=(("Member gagal: "+member_error+". " if member_error else (f"Member API OK: {member_result['customers']} customer, {member_result['receipts']} nota/refund, {member_result['unmapped_payments']} pembayaran belum terpetakan. " if member_result else "")) + f"Komponen {','.join(sorted(COMPONENTS))}; Sales: {len(ok)} OK, {len(unchanged)} dilewati (sesuai), {len(wr)} menunggu Moka, {len(live_pending)} transaksi susulan (diulang otomatis), {len(sales_bad)} gagal; Price List {price_saved} diperbarui, {price_same} sama, {price_skipped} dilewati, {len(price_errors)} gagal; library: {len(library_ok)} OK, {len(library_bad)} gagal" + ("; hitung ulang sales gagal: " + rebuild_error[:160] if rebuild_error else "") +
                         (f" · library {len([r for r in item_results if r['status'] == 'OK'])} toko" if item_results else "") +
                         ("; " + "; ".join(f"{r['outlet']}: {r['errors'][0][:120]}" for r in bad[:3]) if bad else ""))[:900])
 
