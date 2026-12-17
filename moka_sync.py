@@ -18,6 +18,10 @@ Tabel yang diisi
   moka_sync_coverage, moka_items, moka_sync_runs       (lihat MOKA-SYNC-V2.sql)
   rpc rebuild_sales_actual
 
+V114: selisih yang tersisa selalu dicek PER HARI dari 3 sumber (Summary, transaksi, Item Sales).
+  Hanya Summary beda → detail disimpan + catatan. Hari terakhir (FRESH_DAYS, default 2) masih bergerak
+  → WARN, data lama dipertahankan, diulang otomatis (tidak lagi exit 1). Tanggal lama bergerak → ERROR + rincian tanggal.
+
 Pengaman: setiap toko-bulan dicocokkan dengan Sales Summary Moka. Selisih karena
 transaksi yang belum cocok berstatus WARN/ERROR dan tidak ditulis. Data lama
 dipertahankan sampai detail terverifikasi terhadap ringkasan sumber.
@@ -601,47 +605,85 @@ def classify_lag(res):
                          f"detail {basis:,.0f} (selisih {net - basis:,.0f}); periksa sumber sebelum menyatakan rekonsiliasi selesai"]
 
 
+FRESH_DAYS = max(1, int(env("FRESH_DAYS", "2")))   # V114: hari terakhir yang masih boleh "bergerak" di Moka
+
+
+def _fmt_day(d, s, det, it):
+    parts = [f"Summary {s:,.0f}"]
+    if det is not None:
+        parts.append(f"transaksi {det:,.0f}")
+    if it is not None:
+        parts.append(f"Item Sales {it:,.0f}")
+    return f"{d:%d/%m} (" + " · ".join(parts) + ")"
+
+
 def reconcile_by_day(ctx, res, outlet):
-    """V86: Selisih Sales Summary vs detail yang tersisa setelah ditunggu ulang.
-    1) Summary diambil ulang — sering sudah sesuai (laporan ringkasan Moka terlambat diperbarui).
-    2) Bila belum, dicocokkan PER HARI. Bila semua hari cocok, selisih hanya pada total bulanan Moka.
-    3) Bila selisih ada di tanggal tertentu dan detail transaksi = Item Sales, data disimpan dengan catatan
-       tanggal & nominal (refund/void yang diproses ulang di Moka). Tanggal itu otomatis dicek ulang pada sinkron berikutnya."""
+    """V114: selisih Sales Summary vs detail yang tersisa setelah ditunggu ulang, dicek PER HARI dari 3 sumber
+    (Sales Summary, detail transaksi/Sales Type, Item Sales).
+    1) Summary bulanan diambil ulang — sering sudah sesuai (ringkasan Moka terlambat diperbarui).
+    2) Per hari: hari 'summary_only' = transaksi = Item Sales, hanya Summary Moka yang berbeda → detail sah, disimpan
+       dengan catatan & dicek ulang otomatis. (V86 menulis catatan ini tanpa benar-benar mencocokkan Item Sales.)
+    3) Hari 'bergerak' = transaksi ≠ Item Sales (nota/invoice masih sinkron terlambat dari kasir).
+       Bila hanya pada FRESH_DAYS hari terakhir → WARN 'pending': data lama dipertahankan, bukan kegagalan,
+       diulang otomatis. Bila pada tanggal lama → tetap ERROR dengan rincian tanggal & nominal."""
     try:
         oid = outlet["id"]
         d1, d2 = date.fromisoformat(res["start"]), date.fromisoformat(res["end"])
         f1, f2 = date.fromisoformat(res["fetch_from"]), date.fromisoformat(res.get("fetch_to") or res["end"])
-        detail = res["sales_type_total"] if "sales_type" in COMPONENTS else res.get("item_total")
+        use_st = "sales_type" in COMPONENTS and "agg" in res
+        use_it = "item_sales" in COMPONENTS
+        detail = res.get("sales_type_total") if use_st else res.get("item_total")
         if detail is None:
             return
         again = ctx.moka.sales_summary(oid, d1, d2)
         net2 = signed_money(again.get("net_sales") or 0)
-        if abs(net2 - detail) <= TOLERANCE:
+        it_ok = not use_it or abs(res["item_total"] - net2) <= max(TOLERANCE, 0.5 * len(res.get("items") or []))
+        if abs(net2 - detail) <= TOLERANCE and it_ok:
             res.update(status="OK", errors=[], summary=again)
             res["notes"] = ["Sales Summary Moka sempat terlambat diperbarui; sesuai setelah dicek ulang."]
             return
-        if "sales_type" not in COMPONENTS or (f2 - f1).days > 40:
+        if (f2 - f1).days > 40:
             return
-        bad, day = [], f1
+        summary_only, moving, day = [], [], f1
         while day <= f2:
             s = signed_money(ctx.moka.sales_summary(oid, day, day).get("net_sales") or 0)
-            det = sum(v["amount"] for v in (res.get("agg") or {}).get("sales_types", {}).get(day, {}).values())
-            if abs(s - det) > TOLERANCE:
-                bad.append((day, s, det))
+            det = (sum(v["amount"] for v in res["agg"]["sales_types"].get(day, {}).values()) if use_st else None)
+            it, n_it = None, 0
+            if use_it:
+                rows = ctx.moka.item_sales(oid, day, day).get("item_sales") or []
+                it, n_it = sum(signed_money(r.get("net_sales") or 0) for r in rows), len(rows)
+            tol_it = max(TOLERANCE, 0.5 * n_it)
+            d_vs_i = det is None or it is None or abs(det - it) <= tol_it
+            basis = det if det is not None else it
+            if abs(s - basis) > (TOLERANCE if det is not None else tol_it) or not d_vs_i:
+                row = (day, s, det, it)
+                (summary_only if (d_vs_i and det is not None and it is not None) else moving).append(row)
             day += timedelta(days=1)
-        if not bad:
+        res["day_check"] = {"summary_only": [r[0].isoformat() for r in summary_only],
+                            "moving": [r[0].isoformat() for r in moving]}
+        so_txt = ", ".join(_fmt_day(*r) for r in summary_only)
+        if not moving:
             res.update(status="OK", errors=[])
-            res["notes"] = [f"Semua hari cocok per tanggal; total Sales Summary bulanan Moka belum konsisten "
-                            f"(selisih {net2 - detail:,.0f}). Data disimpan sesuai ringkasan harian."]
+            if not summary_only:
+                res["notes"] = [f"Semua hari cocok per tanggal; total Sales Summary bulanan Moka belum konsisten "
+                                f"(selisih {net2 - detail:,.0f}). Data disimpan sesuai detail harian."]
+            else:
+                res["notes"] = ["Hanya Sales Summary Moka yang berbeda pada " + so_txt +
+                                "; detail transaksi = Item Sales per hari, data disimpan. Tanggal tsb dicek ulang otomatis."]
+                res["recheck_days"] = [r[0].isoformat() for r in summary_only]
             return
-        gap = sum(s - d for _, s, d in bad)
-        if abs(gap - (net2 - detail)) <= max(TOLERANCE, 1000):
-            res.update(status="OK", errors=[])
-            res["notes"] = ["Selisih hanya pada " + ", ".join(f"{d:%d/%m} (Summary {s:,.0f} vs transaksi {x:,.0f})" for d, s, x in bad)
-                            + ": refund/void yang diproses ulang di Moka. Detail transaksi = Item Sales, data disimpan; tanggal tsb dicek ulang otomatis."]
-            res["recheck_days"] = [d.isoformat() for d, _, _ in bad]
+        recent = ctx.now.date() - timedelta(days=FRESH_DAYS)
+        mv_txt = ", ".join(_fmt_day(*r) for r in moving)
+        if all(r[0] >= recent for r in moving):
+            res.update(status="WARN", pending=True)
+            if MODE == "live":
+                res["live_pending"] = True   # pelaporan sama seperti V113 (transaksi susulan, bukan peringatan)
+            res["errors"] = ["Data Moka tanggal " + mv_txt + " masih bertambah (nota/invoice kasir tersinkron terlambat). "
+                             "Data lama dipertahankan; diulang otomatis pada sinkron berikutnya."
+                             + (" Summary saja berbeda: " + so_txt + "." if summary_only else "")]
             return
-        res["errors"] = [res["errors"][0] + " · tanggal bermasalah: " + ", ".join(f"{d:%d/%m} ({s - x:,.0f})" for d, s, x in bad)]
+        res["errors"] = [res["errors"][0] + " · tanggal bermasalah: " + mv_txt
+                         + (" · Summary saja: " + so_txt if summary_only else "")]
     except Exception as e:  # pemeriksaan tambahan tidak boleh menggagalkan toko
         log(f"Cek per hari {outlet['name']} gagal: {type(e).__name__}: {str(e)[:120]}")
 
@@ -690,6 +732,12 @@ def process(ctx, outlet, sid, period):
     return res
 
 
+def _detail_mismatch(res):
+    """ERROR yang murni selisih angka Summary vs detail (bukan gangguan koneksi / LIVE bergerak)."""
+    errs = res.get("errors") or []
+    return res.get("status") == "ERROR" and bool(errs) and all("!=" in e for e in errs) and "summary" in res
+
+
 def _process(ctx, outlet, sid, period, t0):
     # Only closed, older periods can skip detail. Recent days always refresh.
     y, m, d1, d2 = period
@@ -723,7 +771,7 @@ def _process(ctx, outlet, sid, period, t0):
         if closed["status"] == "ERROR" and _mismatch_only(closed):
             # transaksi susulan untuk hari yang sudah tutup: cocokkan per hari
             classify_lag(closed) if closed.get("lag") else closed.update(status="WARN")
-            if closed["status"] == "WARN":
+            if closed["status"] == "WARN" or _detail_mismatch(closed):
                 reconcile_by_day(ctx, closed, outlet)
         if closed["status"] == "OK":
             closed["notes"] = [f"Hari ini ({d2:%d/%m}) masih berjalan di Moka ({res['errors'][0][:140]}); "
@@ -732,7 +780,9 @@ def _process(ctx, outlet, sid, period, t0):
             return closed
     if res["status"] == "ERROR" and res.get("lag"):
         classify_lag(res)
-    if res["status"] == "WARN":
+    # V114: cek per hari juga dijalankan bila Item Sales ≠ Sales Type (sebelumnya classify_lag menahannya di ERROR
+    # sehingga tanggal penyebab selisih tidak pernah dicari dan tidak tampil di log).
+    if res["status"] == "WARN" or _detail_mismatch(res):
         reconcile_by_day(ctx, res, outlet)
     if MODE == "live" and res["status"] == "ERROR" and _mismatch_only(res):
         # V113: bukan kegagalan — data lama dipertahankan, hari ini/hari susulan diulang otomatis.
