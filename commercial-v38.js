@@ -14,15 +14,22 @@
  // Index the monthly facts once per fetched array, avoiding full scans per row.
  let factsIdentity=null;const factsByPeriod=new Map();
  function periodFacts(sid,year,month){if(factsIdentity!==X.brandFacts){factsIdentity=X.brandFacts;factsByPeriod.clear();for(const r of X.brandFacts||[]){const key=Number(r.store_id)+'|'+Number(r.year)+'|'+Number(r.month);if(!factsByPeriod.has(key))factsByPeriod.set(key,[]);factsByPeriod.get(key).push(r);}}return factsByPeriod.get(Number(sid)+'|'+Number(year)+'|'+Number(month))||[];}
- const oldStoreBrand=storeHasProductBrand;storeHasProductBrand=function(sid,brands){return (X.brandFacts||[]).some(r=>Number(r.store_id)===Number(sid)&&brands.includes(r.brand))||oldStoreBrand(sid,brands)};
+ // V114: brand dari RPC dinormalkan (mis. "Tigalapan" dari Item Library = "TIGALAPAN" di filter).
+ const factBrand=r=>r&&r.brand?canonicalProductBrand(r.brand):null;
+ const oldStoreBrand=storeHasProductBrand;storeHasProductBrand=function(sid,brands){return (X.brandFacts||[]).some(r=>Number(r.store_id)===Number(sid)&&brands.includes(factBrand(r)))||oldStoreBrand(sid,brands)};
  const oldRow=brandSalesRow;brandSalesRow=function(input){
   const brands=activeProductBrands();if(!brands.length||!X.brandFacts)return oldRow(input);
   const r=input._source||input,rows=periodFacts(r.store_id,r.year,r.month);
-  if(!rows.length)return {...oldRow(input),total_sales:null,sales_komersial:null,sales_user:null};
-  const selected=rows.filter(x=>brands.includes(x.brand)),sales=selected.reduce((s,x)=>s+Number(x.sales||0),0),targets=scopedRowTargets(r,brands);
+  // V114: toko-bulan TANPA penjualan (DC, bulan mendatang, toko belum buka) = Rp0, bukan "tidak tersedia".
+  // Sebelumnya satu baris seperti ini membuat total seluruh dashboard kosong saat filter brand dipakai.
+  if(!rows.length&&Math.abs(N(r.total_sales))>0.5)return {...oldRow(input),total_sales:null,sales_komersial:null,sales_user:null,_brandMissing:true};
+  const selected=rows.filter(x=>brands.includes(factBrand(x))),sales=selected.reduce((s,x)=>s+Number(x.sales||0),0),targets=scopedRowTargets(r,brands);
   return {...r,_source:r,total_sales:sales,sales_komersial:null,sales_user:null,sales_komersial_tigalapan:null,sales_user_tigalapan:null,sales_user_mamu:null,target_komersial:targets.kom,target_user:targets.user,target_total:targets.total,gap_sales:targets.total==null?null:sales-targets.total,achiev_total:targets.total>0?sales/targets.total:null};
  };
- const oldAgg=agg;agg=function(rows,...args){const result=oldAgg(rows,...args);if(activeProductBrands().length&&X.brandFacts){for(const key of ['sales_komersial','sales_user','sales_komersial_tigalapan','sales_user_tigalapan','sales_user_mamu','achiev_komersial','achiev_user'])result[key]=null;if(rows.some(r=>brandSalesRow(r).total_sales==null)){result.total_sales=null;result.gap_sales=null;result.achiev_total=null}}return result};
+ const oldAgg=agg;agg=function(rows,...args){const result=oldAgg(rows,...args);if(activeProductBrands().length&&X.brandFacts){for(const key of ['sales_komersial','sales_user','sales_komersial_tigalapan','sales_user_tigalapan','sales_user_mamu','achiev_komersial','achiev_user'])result[key]=null;const missing=rows.filter(r=>brandSalesRow(r)._brandMissing);if(missing.length){result.brand_missing=missing.length;if(missing.length===rows.length){result.total_sales=null}result.gap_sales=null;result.achiev_total=null}}return result};
+ // V114: daftar toko-bulan yang punya Sales Type tetapi belum punya Item Sales → ditampilkan sebagai peringatan,
+ // total brand tetap tampil dari data yang tersedia (achievement/gap dikosongkan karena belum lengkap).
+ function missingBrandRows(){try{return scope(dashAllRows()).filter(r=>r._brandMissing)}catch(e){return []}}
  brandMetricNote=function(){return 'Filter brand memakai Item Sales × brand Item Library terverifikasi. Target harus tersedia pada scope brand. Rincian Komersial/User tidak diestimasi dari Item Sales.'};
  const brandPages=['dash','sales','h2h','brand','top','item','program','mkt','pdca'];
  async function readBrandFacts(){const page=S.page;X.brandFacts=await masterRpc('commercial_brand_monthly_v38',{p_menu:page,p_stores:null});for(const row of X.brandFacts)if(row.brand&&!S.brandStores.some(r=>Number(r.store_id)===Number(row.store_id)&&canonicalProductBrand(r.brand)===row.brand))S.brandStores.push({store_id:row.store_id,brand:row.brand});if(S.page===page)fillFilters()}
@@ -31,7 +38,8 @@
   const page=document.querySelector('.page.on');if(!page)return;
   if(activeProductBrands().length&&['dash','sales','h2h','brand','top','item'].includes(S.page)&&!page.querySelector('[data-brand-source-v38]')){
    const unknown=(X.brandFacts||[]).filter(r=>!r.brand&&Number(r.year)===Number(S.year)).reduce((s,r)=>s+Number(r.rows_count||0),0);
-   page.querySelector('.phead')?.after(el('p',{class:'note'+(unknown||!X.brandFacts?' warn':''),'data-brand-source-v38':''},X.brandFacts?'Filter brand produk memakai Item Sales yang dicocokkan ke brand Item Library per SKU/nama unik. Total tanpa filter tetap sumber Sales Type.'+(unknown?' '+int(unknown)+' baris item belum memiliki brand terverifikasi; hasil filter belum lengkap.':''):'Data brand belum tersedia: '+(X.brandError||'muat ulang setelah sinkron library')));
+   const missing=X.brandFacts?missingBrandRows():[],missTxt=missing.length?' Item Sales belum ada untuk '+int(missing.length)+' toko-bulan ('+[...new Set(missing.map(r=>(S.stores.find(s=>Number(s.id)===Number(r.store_id))?.name||r.store_id)+' '+MONTHS[Number(r.month)-1]))].slice(0,8).join(', ')+(missing.length>8?', …':'')+'); total brand belum termasuk toko-bulan tsb, achievement dikosongkan. Upload/sinkron Item Sales periode itu.':'';
+   page.querySelector('.phead')?.after(el('p',{class:'note'+(unknown||missing.length||!X.brandFacts?' warn':''),'data-brand-source-v38':''},X.brandFacts?'Filter brand produk memakai Item Sales yang dicocokkan ke brand Item Library per SKU/nama unik. Total tanpa filter tetap sumber Sales Type.'+(unknown?' '+int(unknown)+' baris item belum memiliki brand terverifikasi; hasil filter belum lengkap.':'')+missTxt:'Data brand belum tersedia: '+(X.brandError||'muat ulang setelah sinkron library')));
   }
  });return result};
  const labelDone=new WeakSet();

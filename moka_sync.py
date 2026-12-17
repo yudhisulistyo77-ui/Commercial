@@ -548,7 +548,14 @@ def fetch_store_month(ctx, outlet, sid, period):
         until = datetime.now(TZ) if (MODE == "live" and fetch_to == ctx.now.date()) else \
             datetime(fetch_to.year, fetch_to.month, fetch_to.day, tzinfo=TZ) + timedelta(days=1) - timedelta(seconds=1)
         res["captured_until"] = until.isoformat()
-        pays = ctx.moka.transactions(oid, since, until) if COMPONENTS & {"sales_type","transactions"} and (net or summ.get("number_of_transactions") or fetch_from != d1) else []
+        if COMPONENTS & {"sales_type","transactions"} and (net or summ.get("number_of_transactions") or fetch_from != d1):
+            t_tx = time.time()
+            log(f"  … {outlet['name']}: menarik transaksi {fetch_from:%d/%m}–{fetch_to:%d/%m} "
+                f"(±{int(summ.get('number_of_transactions') or 0):,} nota; toko besar bisa 10–20 menit)")
+            pays = ctx.moka.transactions(oid, since, until)
+            log(f"  … {outlet['name']}: {len(pays):,} nota diterima dalam {time.time() - t_tx:.0f} dtk")
+        else:
+            pays = []
         res["payments"] = len(pays)
         if "members" in COMPONENTS and pays and fetch_from == d1 and fetch_to == d2:
             cache_payments(oid, d1, d2, pays)
@@ -644,6 +651,7 @@ def reconcile_by_day(ctx, res, outlet):
             return
         if (f2 - f1).days > 40:
             return
+        log(f"  … {outlet['name']}: selisih {net2 - detail:,.0f}; cek per hari {f1:%d/%m}–{f2:%d/%m} (Summary · transaksi · Item Sales)")
         summary_only, moving, day = [], [], f1
         while day <= f2:
             s = signed_money(ctx.moka.sales_summary(oid, day, day).get("net_sales") or 0)
@@ -761,6 +769,7 @@ def _process(ctx, outlet, sid, period, t0):
         if res["status"] == "OK":
             res.setdefault("notes", []).append("Cocok setelah menunggu transaksi susulan masuk.")
     elif res["status"] == "ERROR" and res.get("lag"):
+        log(f"  ↻ {outlet['name']}: Summary ≠ detail ({res['errors'][0][:90]}); tunggu {LAG_RETRY_WAIT} dtk lalu tarik ulang")
         time.sleep(LAG_RETRY_WAIT)
         res = fetch_store_month(ctx, outlet, sid, period)
     # V85: Hari ini (LIVE) masih bergerak di Moka — Sales Summary dan detail diambil pada detik yang
