@@ -309,7 +309,7 @@ td.sticky1{overflow-wrap:break-word}
         el('div', { class: 'meta' }, meta),
         ...health.map(h => el('div', { class: 'meta', style: 'color:#b45309;font-weight:600' }, '⚠ ' + h)),
         r?.message?.includes('Member gagal:') ? el('div',{class:'meta',style:'color:#b67a00'},r.message) : null,
-        V28.lastError ? el('div', { class: 'meta', style: 'color:#df4255' }, (a?'Percobaan sebelumnya gagal: ':'Sinkron terakhir gagal: ') + String(V28.lastError.message || '').slice(0, 160)) : null,
+        V28.lastError ? el('div', { class: 'meta', style: 'color:#df4255' }, (a?'Percobaan sebelumnya gagal: ':'Sinkron terakhir gagal: ') + String(V28.lastError.message || '').slice(0, 520)) : null,
         V28.lastWarning ? el('div',{class:'meta',style:'color:var(--warn,#a66a04)'},(a?'Percobaan sebelumnya belum lengkap: ':'Sinkron terakhir belum lengkap: ')+String(V28.lastWarning.message||'Periksa log; data belum cocok tidak ditulis.').slice(0,220)) : null,
         V28.tableMissing ? el('div', { class: 'meta', style: 'color:#b67a00' }, 'Status sinkron tidak terbaca. Periksa akses database dan PANDUAN-MOKA-V35.md.') : null),
       el('div', { class: 'acts' },

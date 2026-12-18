@@ -502,6 +502,28 @@ class Ctx:
         self.moka, self.db, self.now, self.known_types = moka, db, now, known_types
 
 
+def _apply_payments(ctx, res, pays):
+    """V115: hitung agregat + Sales Type bulanan dari daftar transaksi (dipakai juga saat satu hari ditarik ulang)."""
+    sid, d1, d2 = res["store_id"], date.fromisoformat(res["start"]), date.fromisoformat(res["end"])
+    fetch_from, fetch_to = date.fromisoformat(res["fetch_from"]), date.fromisoformat(res["fetch_to"])
+    res["_pays"] = pays
+    agg = aggregate(pays)
+    res["agg"] = agg
+    # Sales Type bulanan = hari tersimpan (sebelum fetch_from) + hasil tarikan baru
+    monthly = defaultdict(lambda: {"amount": 0.0, "trx_count": 0})
+    if "sales_type" in COMPONENTS and (fetch_from > d1 or fetch_to < d2) and ctx.db:
+        for r in ctx.db.sel(f"moka_sales_type_daily?select=sales_type,trx_count,amount&store_id=eq.{sid}"
+                            f"&sale_date=gte.{d1}&sale_date=lte.{d2}&or=(sale_date.lt.{fetch_from},sale_date.gt.{fetch_to})"):
+            monthly[r["sales_type"]]["amount"] += float(r["amount"] or 0)
+            monthly[r["sales_type"]]["trx_count"] += int(r["trx_count"] or 0)
+    for ts in agg["sales_types"].values():
+        for t, v in ts.items():
+            monthly[t]["amount"] += v["amount"]
+            monthly[t]["trx_count"] += v["trx_count"]
+    res["sales_types"] = {t: {"amount": round(v["amount"], 2), "trx_count": v["trx_count"]} for t, v in monthly.items()}
+    res["sales_type_total"] = sum(v["amount"] for v in res["sales_types"].values())
+
+
 def fetch_store_month(ctx, outlet, sid, period):
     """Tarik satu toko-bulan, cocokkan dengan Sales Summary. Mengembalikan dict hasil."""
     y, m, d1, d2 = period
@@ -559,22 +581,7 @@ def fetch_store_month(ctx, outlet, sid, period):
         res["payments"] = len(pays)
         if "members" in COMPONENTS and pays and fetch_from == d1 and fetch_to == d2:
             cache_payments(oid, d1, d2, pays)
-        agg = aggregate(pays)
-        res["agg"] = agg
-
-        # Sales Type bulanan = hari tersimpan (sebelum fetch_from) + hasil tarikan baru
-        monthly = defaultdict(lambda: {"amount": 0.0, "trx_count": 0})
-        if "sales_type" in COMPONENTS and (fetch_from > d1 or fetch_to < d2) and ctx.db:
-            for r in ctx.db.sel(f"moka_sales_type_daily?select=sales_type,trx_count,amount&store_id=eq.{sid}"
-                                f"&sale_date=gte.{d1}&sale_date=lte.{d2}&or=(sale_date.lt.{fetch_from},sale_date.gt.{fetch_to})"):
-                monthly[r["sales_type"]]["amount"] += float(r["amount"] or 0)
-                monthly[r["sales_type"]]["trx_count"] += int(r["trx_count"] or 0)
-        for ts in agg["sales_types"].values():
-            for t, v in ts.items():
-                monthly[t]["amount"] += v["amount"]
-                monthly[t]["trx_count"] += v["trx_count"]
-        res["sales_types"] = {t: {"amount": round(v["amount"], 2), "trx_count": v["trx_count"]} for t, v in monthly.items()}
-        res["sales_type_total"] = sum(v["amount"] for v in res["sales_types"].values())
+        _apply_payments(ctx, res, pays)
 
         # Day-based reports can move while LIVE details are being downloaded.
         # Never call an intraday snapshot reconciled if the source moved during it.
@@ -613,6 +620,8 @@ def classify_lag(res):
 
 
 FRESH_DAYS = max(1, int(env("FRESH_DAYS", "2")))   # V114: hari terakhir yang masih boleh "bergerak" di Moka
+SMALL_GAP_MAX = float(env("SMALL_GAP_MAX", "100000"))     # V115: selisih kecil per hari yang masih diterima (Rp) ...
+SMALL_GAP_SHARE = float(env("SMALL_GAP_SHARE", "0.001"))  # ... dan maks 0,1% dari net hari itu, hanya bila Summary = Item Sales
 
 
 def _fmt_day(d, s, det, it):
@@ -667,18 +676,53 @@ def reconcile_by_day(ctx, res, outlet):
                 row = (day, s, det, it)
                 (summary_only if (d_vs_i and det is not None and it is not None) else moving).append(row)
             day += timedelta(days=1)
+        # V115: hari 'bergerak' padahal Summary = Item Sales (dua laporan resmi Moka sepakat) → feed transaksi hari itu
+        # kemungkinan sedang berubah saat ditarik. Tarik ulang hari tsb sekali & hitung ulang.
+        redo = {r[0] for r in moving if use_st and r[3] is not None and abs(r[1] - r[3]) <= max(TOLERANCE, 0.5 * len(res.get("items") or []))}
+        if redo and res.get("_pays") is not None:
+            log(f"  ↻ {outlet['name']}: transaksi {', '.join(f'{d:%d/%m}' for d in sorted(redo))} ditarik ulang (Summary = Item Sales, detail berbeda)")
+            pays = [p for p in res["_pays"] if moka_date(p["created_at"]) not in redo]
+            for d in sorted(redo):
+                start = datetime(d.year, d.month, d.day, tzinfo=TZ)
+                pays += ctx.moka.transactions(oid, start, start + timedelta(days=1) - timedelta(seconds=1))
+            _apply_payments(ctx, res, pays)
+            detail = res.get("sales_type_total")
+            moving = [(d, s, sum(v["amount"] for v in res["agg"]["sales_types"].get(d, {}).values()) if d in redo else det, it)
+                      for (d, s, det, it) in moving]
+            fixed = sorted(d for d in redo if not any(r[0] == d and abs(r[1] - r[2]) > TOLERANCE for r in moving))
+            moving = [r for r in moving if r[0] not in redo or abs(r[1] - r[2]) > TOLERANCE]
+            if fixed:
+                res.setdefault("refetched_ok", []).extend(d.isoformat() for d in fixed)
+        # V115: selisih KECIL yang tersisa pada hari yang Summary = Item Sales tidak lagi menggagalkan seluruh toko
+        # (dulu Rp60.000 pada satu hari membuat data satu toko tertahan & tertinggal ratusan juta di dashboard).
+        small = [r for r in moving if r[2] is not None and r[3] is not None and abs(r[1] - r[3]) <= max(TOLERANCE, 0.5 * len(res.get("items") or []))
+                 and abs(r[1] - r[2]) <= min(SMALL_GAP_MAX, max(TOLERANCE, SMALL_GAP_SHARE * abs(r[1])))]
+        moving = [r for r in moving if r not in small]
         res["day_check"] = {"summary_only": [r[0].isoformat() for r in summary_only],
-                            "moving": [r[0].isoformat() for r in moving]}
+                            "moving": [r[0].isoformat() for r in moving],
+                            "small_gap": [r[0].isoformat() for r in small]}
         so_txt = ", ".join(_fmt_day(*r) for r in summary_only)
         if not moving:
             res.update(status="OK", errors=[])
-            if not summary_only:
-                res["notes"] = [f"Semua hari cocok per tanggal; total Sales Summary bulanan Moka belum konsisten "
-                                f"(selisih {net2 - detail:,.0f}). Data disimpan sesuai detail harian."]
-            else:
-                res["notes"] = ["Hanya Sales Summary Moka yang berbeda pada " + so_txt +
-                                "; detail transaksi = Item Sales per hari, data disimpan. Tanggal tsb dicek ulang otomatis."]
-                res["recheck_days"] = [r[0].isoformat() for r in summary_only]
+            notes, recheck = [], []
+            if small:
+                notes.append("Selisih kecil detail transaksi Moka (total Rp{:,.0f}) pada ".format(sum(r[1] - r[2] for r in small))
+                             + ", ".join(_fmt_day(*r) for r in small)
+                             + "; Summary = Item Sales, data disimpan & tanggal tsb dicek ulang otomatis.")
+                recheck += [r[0].isoformat() for r in small]
+            if summary_only:
+                notes.append("Hanya Sales Summary Moka yang berbeda pada " + so_txt +
+                             "; detail transaksi = Item Sales per hari, data disimpan. Tanggal tsb dicek ulang otomatis.")
+                recheck += [r[0].isoformat() for r in summary_only]
+            if res.get("refetched_ok"):
+                notes.append("Transaksi Moka tgl " + ", ".join(f"{date.fromisoformat(d):%d/%m}" for d in res["refetched_ok"])
+                             + " sempat berubah saat ditarik; sesuai setelah ditarik ulang.")
+            if not notes:
+                notes.append(f"Semua hari cocok per tanggal; total Sales Summary bulanan Moka belum konsisten "
+                             f"(selisih {net2 - detail:,.0f}). Data disimpan sesuai detail harian.")
+            res["notes"] = notes
+            if recheck:
+                res["recheck_days"] = sorted(set(recheck))
             return
         recent = ctx.now.date() - timedelta(days=FRESH_DAYS)
         mv_txt = ", ".join(_fmt_day(*r) for r in moving)
@@ -729,6 +773,14 @@ def _transient(res):
 
 
 def process(ctx, outlet, sid, period):
+    res = _process_retry(ctx, outlet, sid, period)
+    res.pop("_pays", None)            # V115: transaksi mentah hanya dipakai selama toko diproses
+    if isinstance(res.get("closed"), dict):
+        res["closed"].pop("_pays", None)
+    return res
+
+
+def _process_retry(ctx, outlet, sid, period):
     t0 = time.time()
     res = _process_safe(ctx, outlet, sid, period, t0)
     if _transient(res):
@@ -1191,6 +1243,8 @@ def main():
     bad = sales_bad + library_bad + price_errors
     for r in wr:
         warn(f"{r['outlet']} {r['year']}-{r['month']:02d}: {r['errors'][0]}")
+    for r in bad:   # V115: toko gagal tampil sebagai anotasi di halaman GitHub Actions (tanpa membuka log)
+        print(f"::error::{r['outlet']} {r.get('year','')}-{int(r.get('month') or 0):02d}: {(r.get('errors') or ['?'])[0][:400]}", flush=True)
     for r in results:
         for n in r.get("notes") or []:
             log(f"· {r['outlet']} {r['year']}-{r['month']:02d}: {n}")
@@ -1208,9 +1262,9 @@ def main():
                finished_at=datetime.now(timezone.utc).isoformat(), data_until=data_until.isoformat() if (results or member_result) and not bad and not wr and not rebuild_error and not member_blocked and not (member_result and member_result["status"]!="OK") else None,
                data_through=final_end.isoformat() if (results or member_result) and not bad and not wr and not live_pending and not rebuild_error and not member_error and not (member_result and member_result["status"]!="OK") else None, components=sorted(COMPONENTS) if not PRICE_ONLY else ["price_list"],
                stores_ok=len(ok)+len(unchanged)+(len(mapped) if member_result and not results else 0), stores_warn=len(wr), stores_error=len(bad),
-               message=(("Member gagal: "+member_error+". " if member_error else (f"Member API OK: {member_result['customers']} customer, {member_result['receipts']} nota/refund, {member_result['unmapped_payments']} pembayaran belum terpetakan. " if member_result else "")) + f"Komponen {','.join(sorted(COMPONENTS))}; Sales: {len(ok)} OK, {len(unchanged)} dilewati (sesuai), {len(wr)} menunggu Moka, {len(live_pending)} transaksi susulan (diulang otomatis), {len(sales_bad)} gagal; Price List {price_saved} diperbarui, {price_same} sama, {price_skipped} dilewati, {len(price_errors)} gagal; library: {len(library_ok)} OK, {len(library_bad)} gagal" + ("; hitung ulang sales gagal: " + rebuild_error[:160] if rebuild_error else "") +
+               message=(("GAGAL — data toko ini BELUM diperbarui (dashboard masih memakai data lama): " + "; ".join(f"{r['outlet']}: {r['errors'][0][:300]}" for r in bad[:3]) + " ‖ " if bad else "") + ("Member gagal: "+member_error+". " if member_error else (f"Member API OK: {member_result['customers']} customer, {member_result['receipts']} nota/refund, {member_result['unmapped_payments']} pembayaran belum terpetakan. " if member_result else "")) + f"Komponen {','.join(sorted(COMPONENTS))}; Sales: {len(ok)} OK, {len(unchanged)} dilewati (sesuai), {len(wr)} menunggu Moka, {len(live_pending)} transaksi susulan (diulang otomatis), {len(sales_bad)} gagal; Price List {price_saved} diperbarui, {price_same} sama, {price_skipped} dilewati, {len(price_errors)} gagal; library: {len(library_ok)} OK, {len(library_bad)} gagal" + ("; hitung ulang sales gagal: " + rebuild_error[:160] if rebuild_error else "") +
                         (f" · library {len([r for r in item_results if r['status'] == 'OK'])} toko" if item_results else "") +
-                        ("; " + "; ".join(f"{r['outlet']}: {r['errors'][0][:120]}" for r in bad[:3]) if bad else ""))[:900])
+                        "")[:1200])
 
     if DRY_RUN:
         os.makedirs(OUT_DIR, exist_ok=True)
