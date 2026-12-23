@@ -6635,10 +6635,20 @@ function spvCard(){
        diberi label & tooltip eksplisit supaya jelas itu memang tindakan yang dimaksud utk "menghapus" toko. */
     const act=el('input',{type:'checkbox',title:'Nonaktifkan toko ini (soft-delete) — riwayat sales tetap tersimpan, toko hanya disembunyikan dari filter aktif'}); act.checked=s.is_active!==false;
     const actWrap=el('label',{style:'display:flex;align-items:center;gap:5px;cursor:pointer',title:'Nonaktifkan = cara menghapus toko tanpa kehilangan riwayat sales'},act,el('span',{style:'font-size:11px;color:var(--ink-2)'},'Nonaktifkan'));
-    tb.append(el('tr',{},el('td',{class:'sticky1'},s.name),el('td',{},s.brand||'—'),el('td',{},sel),el('td',{},mg),el('td',{},zn),el('td',{},al),
+    const nmI=el('input',{type:'text',value:s.name,title:'Ganti nama toko (nama lama disimpan sebagai alias agar sinkron Moka & upload tetap cocok)',style:'width:200px;font-weight:600'});
+    tb.append(el('tr',{},el('td',{class:'sticky1'},nmI),el('td',{},s.brand||'—'),el('td',{},sel),el('td',{},mg),el('td',{},zn),el('td',{},al),
       el('td',{},actWrap),
       el('td',{},el('button',{class:'btn sm',onclick:async()=>{ if(guard())return;
-        try{ await DB.patch('stores','id=eq.'+s.id,{spv:sel.value||null,opr_mgr:mg.value.trim()||null,zona:zn.value.trim()||null,alamat:al.value.trim()||null,is_active:act.checked});
+        try{ /* V116: ganti nama toko; nama lama tetap menjadi alias */
+          const newName=nmI.value.trim().toUpperCase().replace(/\s+/g,' ');
+          if(!newName){ toast('Nama toko tidak boleh kosong.'); return; }
+          if(newName!==s.name){
+            const clash=findStore(newName); if(clash&&Number(clash)!==Number(s.id)){ toast('Nama "'+newName+'" sudah dipakai toko/alias lain.'); return; }
+            if(!confirm('Ganti nama toko "'+s.name+'" menjadi "'+newName+'"? Nama lama tetap disimpan sebagai alias.')) return;
+            await DB.patch('stores','id=eq.'+s.id,{name:newName});
+            await DB.write('store_aliases',[{alias:s.name,store_id:s.id,source:'ganti nama',confirmed:true},{alias:newName,store_id:s.id,source:'ganti nama',confirmed:true}],'alias');
+          }
+          await DB.patch('stores','id=eq.'+s.id,{spv:sel.value||null,opr_mgr:mg.value.trim()||null,zona:zn.value.trim()||null,alamat:al.value.trim()||null,is_active:act.checked});
           toast('Tersimpan.'); await loadAll(); }catch(e){ toast('Gagal: '+e.message); } }},'Simpan'))));
   });
   c.append(el('div',{class:'tw'},el('table',{},el('thead',{},el('tr',{},['TOKO','BRAND','SPV AREA','OPR MGR','ZONA','ALAMAT','AKTIF',''].map((h,i)=>el('th',{class:i===0?'sticky1':''},h)))),tb)));
@@ -7407,5 +7417,6 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="mpp-v112.js?v=114"></script>
 <script src="map-poi-v104.js?v=109"></script>
 <script src="holiday-v104.js?v=109"></script>
+<script src="brand-targets-v116.js?v=116"></script>
 </body>
 </html>
