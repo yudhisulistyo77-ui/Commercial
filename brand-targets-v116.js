@@ -1,4 +1,4 @@
-/* V116.1 — Target per toko per brand + upload langsung dari sheet "Target 2027" + ganti nama toko.
+/* V116.2 — Target per toko per brand + upload langsung dari sheet "Target 2027" + ganti nama toko.
    1) Upload Data → kartu Target menerima file dengan tata letak "Store | Brand | Uraian | Jan … Des" (sheet Target 2027):
         baris "Total 2027"            → targets.target_total per toko-bulan
         baris brand (Tigalapankaos, MAMU, MYNO, DTF, Sublim & Jersey) → target brand per toko (app_settings)
@@ -38,6 +38,28 @@
     }
     return oldScoped(r, brands);
   };
+
+  /* V116.2: toko baru (belum punya riwayat Item Sales) tetap ikut saat filter brand aktif
+     bila punya target brand tsb pada tahun yang dipilih. */
+  if (typeof storeHasProductBrand === 'function') {
+    const oldHas = storeHasProductBrand;
+    storeHasProductBrand = function (sid, brands) {
+      if (oldHas(sid, brands)) return true;
+      const o = settingsObj(allSettings()[KEY(sid, (typeof S !== 'undefined' && S.year) || new Date().getFullYear())]);
+      if (!o || !brands || !brands.length) return false;
+      return Object.values(o).some(row => row && typeof row === 'object' &&
+        Object.entries(row).some(([k, v]) => k[0] !== '_' && brands.includes(canonicalProductBrand(k)) && Number(v) > 0));
+    };
+  }
+
+  /* V116.2: target yang sengaja diisi Total saja (Komersial & User kosong/0) bukan selisih data. */
+  if (typeof salesIntegrityV23 === 'function') {
+    const oldIntegrity = salesIntegrityV23;
+    salesIntegrityV23 = function () {
+      return oldIntegrity.apply(this, arguments).filter(i => !(i && i.kind === 'Target total vs rincian' && i.r &&
+        !Number(i.r.target_komersial) && !Number(i.r.target_user)));
+    };
+  }
 
   /* ---------- parser tata letak "Store | Brand | Uraian | bulan" ---------- */
   function cell(v) { return String(v ?? '').trim(); }
