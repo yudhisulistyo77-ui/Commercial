@@ -1,4 +1,4 @@
-/* V116 — Target per toko per brand + upload langsung dari sheet "Target 2027" + ganti nama toko.
+/* V116.1 — Target per toko per brand + upload langsung dari sheet "Target 2027" + ganti nama toko.
    1) Upload Data → kartu Target menerima file dengan tata letak "Store | Brand | Uraian | Jan … Des" (sheet Target 2027):
         baris "Total 2027"            → targets.target_total per toko-bulan
         baris brand (Tigalapankaos, MAMU, MYNO, DTF, Sublim & Jersey) → target brand per toko (app_settings)
@@ -59,6 +59,13 @@
           if (m) cols.push({ col: c, m });
         }
         if (cols.length === 12) return { index: i, cols };
+        /* V116.1: ekspor CSV Google (gviz) mengosongkan teks header pada kolom angka → pakai 12 kolom setelah Uraian
+           bila baris-baris di bawahnya memang berisi angka pada kolom tsb. */
+        if (cols.length === 0) {
+          const below = aoa.slice(i + 1, i + 30).filter(x => /^total\s*20\d\d$/i.test(cell(x[1])));
+          const numeric = below.length && below.every(x => [3, 8, 14].every(c => Number.isFinite(money(x[c]))));
+          if (numeric) return { index: i, cols: Array.from({ length: 12 }, (_, k) => ({ col: 3 + k, m: k + 1 })) };
+        }
       }
     }
     return null;
@@ -264,6 +271,12 @@
       const txt = await r.text();
       if (/^\s*<(!doctype|html)/i.test(txt)) throw Error('sheet tidak bisa dibaca — bagikan “siapa saja yang punya link (Viewer)” atau unduh .xlsx lalu upload manual');
       const raw = XLSX.read(txt, { type: 'string', raw: true }), wb = { SheetNames: [tab], Sheets: { [tab]: raw.Sheets[raw.SheetNames[0]] } };
+      const aoaPrev = XLSX.utils.sheet_to_json(wb.Sheets[tab], { header: 1, defval: '', raw: true });
+      if (!headerOf(aoaPrev)) {
+        logLine('  ⚠ format tidak dikenali; 6 baris pertama yang diterima:');
+        aoaPrev.slice(0, 6).forEach(r => logLine('    ' + r.slice(0, 8).map(cell).join(' | ')));
+        throw Error('Tab "' + tab + '" tidak berformat Store | Brand | Uraian | Jan … Des.');
+      }
       const plan = targetWorkbookPlan(wb, tab + '.gsheet', targetRequestedYear());
       if (!plan.layoutV116) throw Error('Tab "' + tab + '" tidak berformat Store | Brand | Uraian | Jan … Des.');
       await targetSavePlan(plan, tab);
