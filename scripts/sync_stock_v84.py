@@ -15,7 +15,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from moka_sync import Moka, Supa, HttpError, find_store, BRANDS, norm  # noqa: E402
+from moka_sync import Moka, Supa, HttpError, find_store, BRANDS, norm, brand_name  # noqa: E402
 
 WITA = timezone(timedelta(hours=8))
 BATCH = int(os.environ.get('STOCK_BATCH_SIZE', '1000'))
@@ -159,7 +159,8 @@ def build_rows(items, reports, gindex=None):
         variants = item.get('item_variants') or []
         cat = item.get('category')
         cat = (cat or {}).get('name') if isinstance(cat, dict) else cat
-        brand = BRANDS.get(str(item.get('brand_id'))) or 'LAINNYA'
+        # V118: brand per item (kategori/nama MYNO/MAMU dulu, lalu BRAND_MAP) - sama dengan Item Library
+        brand = brand_name(item.get('brand_id'), [], cat or '', item.get('name') or '')
         for v in variants:
             if v.get('is_deleted'):
                 continue
