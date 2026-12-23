@@ -657,16 +657,28 @@ def write_store_month(db, res, known_types, stamp):
 
 
 
-def brand_name(brand_id, categories):
+def brand_name(brand_id, categories, category="", item_name="", outlet_name=""):
+    """Brand per item (V118).
+    Moka memakai brand_id yang BERBEDA di tiap outlet; BRAND_MAP hanya mengenal sebagian.
+    Dulu brand_id yang tak dikenal ditebak dari SELURUH kategori di brand_id itu: cukup satu kategori
+    'WANGKI MYNO' membuat semua COMBED/KIDS 24S di outlet tsb ikut tercatat MYNO. Sekarang:
+      1) teks kategori/nama item sendiri (MYNO / MAMU) menentukan lebih dulu;
+      2) lalu BRAND_MAP bila brand_id dikenal;
+      3) brand_id tak dikenal -> MAMU bila outletnya toko MAMU, selain itu Tigalapan (brand utama). Produk MAMU/MYNO selalu memuat kata
+         MAMU/MYNO pada kategori atau nama item (24S MAMU, WANGKI MYNO, dst.), jadi tertangkap di langkah 1."""
+    text = f"{category or ''} {item_name or ''}".upper()
+    if "MYNO" in text:
+        return "MYNO"
+    if "MAMU" in text:
+        return "MAMU"
     b = BRANDS.get(str(brand_id))
     if b:
         return b
-    joined = " ".join(categories).upper()
-    if "MAMU" in joined:
+    if not brand_id:
+        return "(Tanpa brand)"
+    if "MAMU" in str(outlet_name or "").upper():
         return "MAMU"
-    if "MYNO" in joined:
-        return "MYNO"
-    return f"BRAND {brand_id}" if brand_id else "(Tanpa brand)"
+    return "Tigalapan"
 
 
 def item_rows(outlet, sid, items):
@@ -678,7 +690,7 @@ def item_rows(outlet, sid, items):
         if it.get("is_deleted"):
             continue
         cat = ((it.get("category") or {}).get("name") or "").strip() or None
-        brand = brand_name(it.get("brand_id"), cats_by_brand[it.get("brand_id")])
+        brand = brand_name(it.get("brand_id"), cats_by_brand[it.get("brand_id")], cat or "", it.get("name") or "", outlet.get("name") or "")
         for v in it.get("item_variants") or []:
             if v.get("is_deleted"):
                 continue
