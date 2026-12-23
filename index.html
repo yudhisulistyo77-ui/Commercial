@@ -821,6 +821,7 @@ html .page.on .metric-export-toolbar,.metric-export-toolbar{margin:0 0 8px!impor
 .page.on .rowline{gap:8px;flex-wrap:wrap}
 @media(max-width:760px){.phead>div:first-child{flex-basis:100%}.phead>button,.phead>.btn{flex:1 1 auto}}
 </style>
+<link rel="stylesheet" href="readability-v120.css?v=120">
 </head>
 <body>
 
@@ -6950,7 +6951,7 @@ function colorMatch(name){const hits=colorMatches(name);if(!hits.length)return n
 function colorHex(name){return colorMatch(name)?.hex||null;}
 function deriveWarna(name){return colorMatch(name)?.label||null;}
 function parseColor(name){return deriveWarna(name);}
-function colorChip(name){const match=colorMatch(name);if(!match)return el('span',{class:'cchip unmapped',title:'Belum dipetakan — tambahkan nama warna khusus di Pengaturan'},name||'—');const bg=match.colors.length>1?'linear-gradient(110deg,'+match.colors.map((c,i)=>c+' '+(i*100/match.colors.length)+'%, '+c+' '+((i+1)*100/match.colors.length)+'%').join(',')+')':match.hex;return el('span',{class:'cchip',title:match.label,style:`background:${bg};color:${lum(match.hex)>.42?'#15202b':'#fff'}`},String(name));}
+function colorChip(name){const match=colorMatch(name);if(!match)return el('span',{class:'cchip unmapped',title:'Belum dipetakan — tambahkan nama warna khusus di Pengaturan'},name||'—');const bg=match.colors.length>1?'linear-gradient(110deg,'+match.colors.map((c,i)=>c+' '+(i*100/match.colors.length)+'%, '+c+' '+((i+1)*100/match.colors.length)+'%').join(',')+')':match.hex;return el('span',{class:'cchip',title:match.label,style:`background:${bg};color:${lum(match.hex)>.21?'#15202b':'#fff'}`},String(name));}
 async function auditColors(){if(guard())return;try{const rows=await DB.selAll('product_master?select=item_name,brand,warna');const fixes=rows.map(r=>({...r,match:colorMatch(r.item_name)})).filter(r=>r.match&&normColor(r.warna)!==normColor(r.match.label));const {box,modal}=opsModal('Audit pemetaan warna');box.append(el('p',{},`${fixes.length} perbedaan dari ${rows.length} produk. Periksa pilihan sebelum menyimpan; nama ambigu tidak dipilih otomatis.`));const chosen=new Set(fixes.filter(r=>!r.match.ambiguous).map(r=>r.item_name));const list=el('div',{class:'tw',style:'max-height:55vh;overflow:auto'},mkTable([H('PILIH'),H('ITEM'),H('SAAT INI'),H('HASIL NAMA LENGKAP')],fixes.map(r=>{const cb=el('input',{type:'checkbox',onchange:e=>e.target.checked?chosen.add(r.item_name):chosen.delete(r.item_name)});cb.checked=chosen.has(r.item_name);return [cb,r.item_name,colorChip(r.warna),el('div',{},colorChip(r.match.label),r.match.ambiguous?el('div',{class:'sub'},'Lebih dari satu warna — periksa'):null)];})));box.append(list,el('button',{class:'btn pri',onclick:async e=>{e.target.disabled=true;try{await DB.write('product_master',fixes.filter(r=>chosen.has(r.item_name)).map(r=>({item_name:r.item_name,warna:r.match.label})),'item_name');modal.remove();S.itemScope='';await loadAll();toast('Pemetaan warna diperbarui.');}catch(err){toast(err.message);e.target.disabled=false;}}},'Simpan warna yang dipilih'));}catch(e){toast(e.message);}}
 
 /* Searchable link directory, plus links already attached to PICA / PDCA. */
@@ -7389,7 +7390,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="tables-v40.js?v=114"></script>
 
 <script src="egress-v44.js?v=64"></script>
-<script src="sssg-mtd-v49.js?v=51"></script>
+<script src="sssg-mtd-v49.js?v=120"></script>
 <script src="member-data-v49.js?v=63"></script>
 <script src="png-export-v49.js?v=52"></script>
 <script src="navigation-layout-v50.js?v=50"></script>
@@ -7411,14 +7412,14 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="ui-v66.js?v=66"></script>
 <script src="sssg-v86.js?v=86"></script>
 <script src="visit-plan-v86.js?v=87"></script>
-<script src="visit-v87.js?v=96"></script>
+<script src="visit-v87.js?v=120"></script>
 <script src="office-v96.js?v=109"></script>
 <script src="map-v103.js?v=109"></script>
-<script src="mpp-v112.js?v=114"></script>
+<script src="mpp-v112.js?v=120"></script>
 <script src="map-poi-v104.js?v=109"></script>
 <script src="holiday-v104.js?v=109"></script>
 <script src="brand-targets-v116.js?v=1163"></script>
 <script src="brand-scorecard-v117.js?v=1171"></script>
-<script src="brand-rules-v119.js?v=119"></script>
+<script src="brand-rules-v119.js?v=120"></script>
 </body>
 </html>

@@ -1,0 +1,34 @@
+/* V120 — Keterbacaan teks (kontras) di tema terang & gelap.
+   Hasil audit otomatis semua menu: teks dengan kontras < 3:1 terhadap latar diperbaiki di sini.
+   Dimuat paling akhir agar menimpa gaya lama tanpa mengubah tata letak. */
+
+/* 1. Pil pencapaian (Achievement) — warnanya ditulis inline oleh pillCell(), jadi perlu !important */
+html[data-ui-tone="light"] .pill.ach.ok,html:not([data-ui-tone]) .pill.ach.ok{color:#0b7a33!important}
+html[data-ui-tone="dark"] .pill.ach.ok{background:color-mix(in srgb,#16b84e 20%,var(--surface));border-color:color-mix(in srgb,#16b84e 50%,var(--line));color:#7ee8a6!important}
+html[data-ui-tone="dark"] .pill.ach.bad{background:color-mix(in srgb,#df4255 20%,var(--surface));border-color:color-mix(in srgb,#df4255 50%,var(--line));color:#ffa3b3!important}
+html[data-ui-tone="dark"] .pill.ach.mid{background:color-mix(in srgb,#e0a400 20%,var(--surface));border-color:color-mix(in srgb,#e0a400 50%,var(--line));color:#f6cf7c!important}
+html[data-ui-tone="dark"] .pill.ach.soft,html[data-ui-tone="dark"] .pill.soft{background:color-mix(in srgb,#548e70 24%,var(--surface));border-color:color-mix(in srgb,#548e70 50%,var(--line));color:#a7dcc0!important}
+html[data-ui-tone="dark"] .pill.ach .negval{color:inherit}
+
+/* 2. Nilai peringkat (grafik batang) berwarna hijau pencapaian di latar putih */
+html[data-ui-tone="light"] .rank-value[style*="16b84e"]{color:#0b7a33!important}
+html[data-ui-tone="light"] .rank-value[style*="81909d"]{color:#5b6874!important}
+
+/* 3. Tombol aktif berwarna aksen (oranye di tema gelap) — teks putih tidak terbaca */
+html[data-ui-tone="dark"] .pl-cc.on,
+html[data-ui-tone="dark"] .mpp-tab.on{color:#201408}
+html[data-ui-tone="dark"] .pl-cc.on small{color:#201408;opacity:.8}
+
+/* 4. Pil pencapaian lain di tema terang: teks sedikit digelapkan agar tegas (≥ 4,5:1) */
+html[data-ui-tone="light"] .pill.ach.neu{color:#5b6874!important}
+html[data-ui-tone="light"] .pill.ach.soft{color:#3b6a52!important}
+html[data-ui-tone="light"] .pill.ach.mid{color:#875a00!important}
+html[data-ui-tone="light"] .pill.ach.bad{color:#b42339!important}
+html[data-ui-tone="light"] .rank-value[style*="df4255"]{color:#b42339!important}
+html[data-ui-tone="light"] .rank-value[style*="b67a00"]{color:#875a00!important}
+html[data-ui-tone="light"] .rank-value[style*="548e70"]{color:#3b6a52!important}
+html[data-ui-tone="dark"] .pill.ach.neu{background:color-mix(in srgb,#81909d 22%,var(--surface));border-color:color-mix(in srgb,#81909d 50%,var(--line));color:#c6d0da!important}
+html[data-ui-tone="dark"] .rank-value[style*="df4255"]{color:#ff8a9c!important}
+
+/* 5. Keterangan waktu update Price List (teal gelap) di tema gelap */
+html[data-ui-tone="dark"] .pl-upd{color:#5eead4!important}

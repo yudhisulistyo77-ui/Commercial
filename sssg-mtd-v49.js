@@ -10,7 +10,7 @@ X.calculate=function({rows,stores,year,month,day,today}){
  const total=X.total(records);return {year,month,days:dim,cutoff,current,future,records,total,historicalPartial:!current&&!future&&cutoff<dim};
 };
 X.total=records=>{const target=sum(records.map(r=>r.target)),sales=sum(records.map(r=>r.sales)),targetMtd=sum(records.map(r=>r.targetMtd));return {target,sales,targetMtd,achievement:sales!=null&&targetMtd>0?sales/targetMtd:null,gap:sales!=null&&targetMtd!=null?sales-targetMtd:null};};
-const values=r=>[compact(r.target),compact(r.sales),compact(r.targetMtd),pillCell(r.achievement),el('span',{style:r.gap==null?'':`color:${r.gap<0?'#b42336':'#087751'}`},compact(r.gap))];
+const values=r=>[compact(r.target),compact(r.sales),compact(r.targetMtd),pillCell(r.achievement),el('span',{style:r.gap==null?'':`color:${r.gap<0?'var(--crit,#b42336)':'var(--good-ink,#087751)'}`},compact(r.gap))];
 function footer(table){if(!table._mtdV49)return;const visible=[...table.tBodies[0].rows].filter(r=>!r.hidden&&r.style.display!=='none').map(r=>r._mtdV49).filter(Boolean),tot=X.total(visible);table.tFoot.replaceChildren(el('tr',{class:'tot'},['TOTAL',...values(tot)].map((v,i)=>el('td',{class:i?'r':'sticky1'},v))));}
 const originalFooter=tableFooterRefresh;tableFooterRefresh=function(table){const result=originalFooter.apply(this,arguments);footer(table);return result;};
 X.append=function(page){

@@ -91,7 +91,7 @@ function compose(c,sid,season,seasonArr,refYear,hourly){const pf=profile(c,sid,s
 
 /* ---------- UI ---------- */
 function tabs(){return el('div',{class:'mpp-tabs',role:'tablist'},...[['plan','MPP Plan Setahun'],['low','Low Season'],['high','High Season'],['set','Pengaturan']].map(([k,t])=>el('button',{type:'button',role:'tab','aria-selected':String(M.tab===k),class:'mpp-tab'+(M.tab===k?' on':''),onclick:()=>{M.tab=k;show();}},t)));}
-function seasonChip(s){return el('span',{class:'mpp-chip',style:`background:${SEASON_CLR[s]}22;color:${SEASON_CLR[s]};border-color:${SEASON_CLR[s]}66`},SEASON_LBL[s]);}
+function seasonChip(s){return el('span',{class:'mpp-chip',style:`background:${SEASON_CLR[s]}22;color:color-mix(in srgb,${SEASON_CLR[s]} 55%,var(--ink));border-color:${SEASON_CLR[s]}66`},SEASON_LBL[s]);}
 async function show(){const p=$$('#p-mpp');if(!p)return;const epoch=++M.epoch;parkFilters();
   const c=cfg(),nowY=new Date(Date.now()+8*3600e3).getUTCFullYear(),nowM=new Date(Date.now()+8*3600e3).getUTCMonth()+1;
   if(!M.planYear)M.planYear=nowM>=10?nowY+1:nowY;const refYear=M.planYear-1;

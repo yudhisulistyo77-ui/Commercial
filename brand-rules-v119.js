@@ -88,21 +88,20 @@
 .v119-banner b{font-weight:700}
 .modal .box.v119-box{max-width:1040px;width:min(1040px,96vw)}
 .v119-box .v119-sum{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px}
-.v119-box .v119-chip{border:1px solid var(--line,#e5e7eb);border-radius:999px;padding:4px 10px;font-size:12px;background:var(--card,#fff)}
-.v119-box .v119-chip.warn{border-color:#f59e0b;color:#b45309;background:#fffbeb}
-.v119-box .v119-chip.ok{border-color:#10b981;color:#047857;background:#ecfdf5}
+.v119-box .v119-chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;background:var(--surface-2);color:var(--ink)}
+.v119-box .v119-chip.warn{border-color:color-mix(in srgb,var(--warn) 65%,var(--line));background:color-mix(in srgb,var(--warn) 16%,var(--surface));color:var(--ink)}
+.v119-box .v119-chip.ok{border-color:color-mix(in srgb,var(--good) 65%,var(--line));background:color-mix(in srgb,var(--good) 16%,var(--surface));color:var(--ink)}
 .v119-box .v119-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
 .v119-box table td.num,.v119-box table th.num{text-align:right;white-space:nowrap}
 .v119-box tr.v119-pending td:first-child{box-shadow:inset 3px 0 0 #f59e0b}
 .v119-box tr.v119-dirty td:first-child{box-shadow:inset 3px 0 0 #6366f1}
-.v119-box .v119-bar{display:inline-block;width:56px;height:6px;border-radius:4px;background:#e5e7eb;vertical-align:middle;margin-right:6px;overflow:hidden}
+.v119-box .v119-bar{display:inline-block;width:56px;height:6px;border-radius:4px;background:var(--line);vertical-align:middle;margin-right:6px;overflow:hidden}
 .v119-box .v119-bar i{display:block;height:100%;background:#d6409f}
 .v119-box select.v119-sel{min-width:130px}
 .v119-box .v119-sug{font-size:11px;color:var(--muted)}
 .v119-box h3{margin:16px 0 6px;font-size:14px}
-.v119-box .v119-foot{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px;position:sticky;bottom:0;background:var(--card,#fff);padding-top:10px}
-html[data-ui-tone="dark"] .v119-box .v119-chip.warn{background:transparent}
-html[data-ui-tone="dark"] .v119-box .v119-chip.ok{background:transparent}`;
+.v119-box .v119-foot{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px;position:sticky;bottom:0;background:var(--surface);padding-top:10px}
+`;
     document.head.append(s);
   })();
 
