@@ -657,15 +657,16 @@ def write_store_month(db, res, known_types, stamp):
 
 
 
-def brand_name(brand_id, categories, category="", item_name="", outlet_name=""):
+def brand_name(brand_id, categories, category="", item_name=""):
     """Brand per item (V118).
     Moka memakai brand_id yang BERBEDA di tiap outlet; BRAND_MAP hanya mengenal sebagian.
     Dulu brand_id yang tak dikenal ditebak dari SELURUH kategori di brand_id itu: cukup satu kategori
     'WANGKI MYNO' membuat semua COMBED/KIDS 24S di outlet tsb ikut tercatat MYNO. Sekarang:
       1) teks kategori/nama item sendiri (MYNO / MAMU) menentukan lebih dulu;
       2) lalu BRAND_MAP bila brand_id dikenal;
-      3) brand_id tak dikenal -> MAMU bila outletnya toko MAMU, selain itu Tigalapan (brand utama). Produk MAMU/MYNO selalu memuat kata
-         MAMU/MYNO pada kategori atau nama item (24S MAMU, WANGKI MYNO, dst.), jadi tertangkap di langkah 1."""
+      3) brand_id tak dikenal -> Tigalapan (brand utama). Outlet TIDAK dipakai: toko MAMU juga menjual
+         COMBED 24S/KIDS 24S Tigalapan (Rp27,8 M di 2026), dan toko Tigalapankaos juga menjual item MAMU.
+    Sebelum fungsi ini, item_rows memakai brand dari Master Produk (product_master) bila nama item ada di sana."""
     text = f"{category or ''} {item_name or ''}".upper()
     if "MYNO" in text:
         return "MYNO"
@@ -676,12 +677,61 @@ def brand_name(brand_id, categories, category="", item_name="", outlet_name=""):
         return b
     if not brand_id:
         return "(Tanpa brand)"
-    if "MAMU" in str(outlet_name or "").upper():
-        return "MAMU"
     return "Tigalapan"
 
 
-def item_rows(outlet, sid, items):
+def master_brands(ctx):
+    """V118: brand dari Master Produk (tabel product_master: item_name -> brand) yang dikelola di app."""
+    if getattr(ctx, "_master_brands", None) is None:
+        ctx._master_brands = {}
+        if ctx.db:
+            try:
+                for r in ctx.db.sel("product_master?select=item_name,brand&brand=not.is.null"):
+                    if norm(r.get("brand")):
+                        ctx._master_brands[norm(r.get("item_name"))] = str(r["brand"]).strip()
+                log(f"Master Produk: {len(ctx._master_brands)} item ber-brand dipakai untuk brand Item Library.")
+            except Exception as e:
+                warn(f"Master Produk tidak terbaca ({type(e).__name__}); brand memakai kategori/nama item.")
+    return ctx._master_brands
+
+
+def brand_rules(ctx):
+    """V119: pemetaan brand yang diisi sendiri di app (Pengaturan → Pemetaan Brand Item),
+    app_settings key item_brand_rules_v119. type=category -> seluruh kategori; type=item -> nama item MENGANDUNG teks."""
+    if getattr(ctx, "_brand_rules", None) is None:
+        ctx._brand_rules, ctx._brand_rules_ts = {"category": {}, "item": []}, None
+        if ctx.db:
+            try:
+                rows = ctx.db.sel("app_settings?select=value&key=eq.item_brand_rules_v119")
+                data = json.loads(rows[0]["value"]) if rows and rows[0].get("value") else {}
+                for r in data.get("rules") or []:
+                    m, b = norm(r.get("match")), norm(r.get("brand"))
+                    if not m or not b:
+                        continue
+                    if r.get("type") == "category":
+                        ctx._brand_rules["category"][m] = b
+                    elif r.get("type") == "item":
+                        ctx._brand_rules["item"].append((m, b))
+                ctx._brand_rules["item"].sort(key=lambda x: -len(x[0]))
+                ctx._brand_rules_ts = data.get("updated_at")
+                log(f"Pemetaan brand manual: {len(ctx._brand_rules['category'])} kategori, {len(ctx._brand_rules['item'])} pengecualian item.")
+            except Exception as e:
+                warn(f"Pemetaan brand manual tidak terbaca ({type(e).__name__}); memakai aturan otomatis.")
+    return ctx._brand_rules
+
+
+def manual_brand(rules, category, item_name):
+    if not rules:
+        return None
+    n = norm(item_name)
+    for m, b in rules.get("item") or []:
+        if m in n:
+            return b
+    return (rules.get("category") or {}).get(norm(category))
+
+
+def item_rows(outlet, sid, items, master=None, rules=None):
+    master = master or {}
     cats_by_brand = defaultdict(list)
     for it in items:
         cats_by_brand[it.get("brand_id")].append(((it.get("category") or {}).get("name")) or "")
@@ -690,7 +740,7 @@ def item_rows(outlet, sid, items):
         if it.get("is_deleted"):
             continue
         cat = ((it.get("category") or {}).get("name") or "").strip() or None
-        brand = brand_name(it.get("brand_id"), cats_by_brand[it.get("brand_id")], cat or "", it.get("name") or "", outlet.get("name") or "")
+        brand = brand_name(it.get("brand_id"), cats_by_brand[it.get("brand_id")], cat or "", it.get("name") or "")
         for v in it.get("item_variants") or []:
             if v.get("is_deleted"):
                 continue
@@ -712,7 +762,7 @@ def item_rows(outlet, sid, items):
                     prices[nm] = 0
             rows.append({"store_id": sid, "outlet_name": outlet["name"], "variant_id": v["id"],
                          "sku": (v.get("sku") or "").strip() or None, "item_name": name, "category": cat,
-                         "brand": brand, "cogs": v.get("cogs"), "basic_price": v.get("price"), "prices": prices,
+                         "brand": manual_brand(rules, cat, name) or master.get(norm(name)) or master.get(norm(it.get("name"))) or brand, "cogs": v.get("cogs"), "basic_price": v.get("price"), "prices": prices,
                          "updated_at": datetime.now(timezone.utc).isoformat()})
     return rows
 
@@ -726,7 +776,7 @@ def process_items(ctx, outlet, sid):
         res['seconds']=round(time.time()-t0,1);return res
     try:
         res['phase']='library_read'
-        rows = item_rows(outlet, sid, ctx.moka.items(outlet["id"]))
+        rows = item_rows(outlet, sid, ctx.moka.items(outlet["id"]), master_brands(ctx), brand_rules(ctx))
         res["rows"] = len(rows)
         if ctx.db and not DRY_RUN:
             res['phase']='price_list'
@@ -902,6 +952,14 @@ def main():
 
     if writing and any(r.get('status') in ('saved','unchanged') for r in [i.get('price_result',{}) for i in item_results]):
         db.insert('app_settings',[{'key':'commercial_price_last_checked_v45','value':datetime.now(timezone.utc).isoformat()}],'key')
+    # V119: tandai pemetaan brand manual sudah diterapkan (hanya bila semua outlet library berhasil)
+    if writing and item_results and not any(i.get('status')=='ERROR' for i in item_results) and any(i.get('status')=='OK' for i in item_results):
+        try:
+            db.insert('app_settings',[{'key':'item_brand_rules_applied_v119','value':json.dumps({
+                'applied_at':datetime.now(timezone.utc).isoformat(),'rules_updated_at':getattr(ctx,'_brand_rules_ts',None),
+                'outlets':sum(1 for i in item_results if i.get('status')=='OK')})}],'key')
+        except Exception as e:
+            warn(f"Tanda penerapan pemetaan brand gagal disimpan ({type(e).__name__}).")
     if writing and any(i.get('price_result',{}).get('status')=='saved' for i in item_results):
         db.insert('app_settings',[{'key':'commercial_price_last_updated_v45','value':datetime.now(timezone.utc).isoformat()}],'key')
     price_results=[r['price_result'] for r in item_results if r.get('price_result')]
