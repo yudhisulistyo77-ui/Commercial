@@ -1,4 +1,4 @@
-/* V117 — Scorecard brand di Dashboard depan.
+/* V117.1 — Scorecard brand di Dashboard depan.
    Satu kartu per brand (TIGALAPAN, MAMU, MYNO, GRAFIKA) mengikuti filter Tahun/Bulan/SPV/Toko aktif:
    Sales · Target · Achievement · GAP · Growth vs tahun lalu · Kontribusi · jumlah toko.
    - Sales brand  : Item Sales × brand Item Library (sumber yang sama dengan filter Brand). Toko Grafika = brand GRAFIKA.
@@ -87,6 +87,27 @@ html .brand-scorecards .tile[data-bs-brand] .v{color:var(--ink)!important}
   }
   const salesOf = (sid, y, m, b) => (C.byKey && C.byKey.get(Number(sid) + '|' + Number(y) + '|' + Number(m) + '|' + b)) || 0;
 
+  /* Target brand perusahaan (tabel brand_targets) dipakai bila target brand per toko belum ada,
+     hanya saat semua toko termasuk filter (tanpa filter SPV/Toko), agar tidak salah lingkup. */
+  function allStoresSelected() {
+    try { return (S.stores || []).filter(s => s.is_active !== false).every(s => storeOk(s.id)); } catch (e) { return false; }
+  }
+  function companyTarget(rows, brand) {
+    if (!allStoresSelected()) return null;
+    const periods = [...new Set(rows.map(r => Number(r.year) + '|' + Number(r.month)))];
+    let total = 0, found = false;
+    for (const key of periods) {
+      const [y, m] = key.split('|').map(Number);
+      const all = (S.brandTargets || []).filter(r => Number(r.year) === y && Number(r.month) === m && canon(r.brand) === brand);
+      const exact = all.filter(r => String(r.brand).trim().toUpperCase() === brand), pref = exact.length ? exact : all;
+      if (!pref.length) continue;
+      const vals = [...new Set(pref.map(r => Number(r.target)).filter(Number.isFinite))];
+      total += vals.length === 1 ? vals[0] : vals.reduce((a, b) => a + b, 0);
+      found = true;
+    }
+    return found && total > 0 ? total : null;
+  }
+
   function summarize(rows, brand) {
     let sales = 0, target = 0, hasTarget = false, cy = 0, py = 0;
     const stores = new Set();
@@ -100,7 +121,8 @@ html .brand-scorecards .tile[data-bs-brand] .v{color:var(--ink)!important}
       const p = salesOf(r.store_id, Number(r.year) - 1, r.month, brand);
       if (s > 0 && p > 0) { cy += s; py += p; }
     }
-    const tgt = hasTarget ? target : null;
+    let tgt = hasTarget ? target : null;
+    if (tgt == null) tgt = companyTarget(rows, brand);
     return {
       sales, target: tgt,
       ach: tgt ? sales / tgt : null,
@@ -153,7 +175,7 @@ html .brand-scorecards .tile[data-bs-brand] .v{color:var(--ink)!important}
     const host = el('section', { class: 'brand-scorecards', 'aria-label': 'Scorecard brand' });
     const head = el('div', { class: 'bs-head' },
       el('div', {}, el('h2', {}, 'Scorecard brand'),
-        el('p', { class: 'sub' }, (typeof periodLabel === 'function' ? txt(periodLabel()) + ' · ' : '') + 'sales per brand dari Item Sales, target dari target brand per toko')));
+        el('p', { class: 'sub' }, (typeof periodLabel === 'function' ? txt(periodLabel()) + ' · ' : '') + 'sales per brand dari Item Sales · target dari target brand per toko, atau target brand perusahaan bila semua toko dipilih')));
     if (active.length) head.append(el('button', { class: 'btn sm', onclick: () => { S.brand = ''; try { syncStoreOptions(); } catch (e) {} render(); } }, 'Tampilkan semua brand'));
     host.append(head);
     const grid = el('div', { class: 'grid g4 bs-grid', 'data-n': String(Math.min(list.length, 4)) });
