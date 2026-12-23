@@ -1,4 +1,4 @@
-/* V116.2 — Target per toko per brand + upload langsung dari sheet "Target 2027" + ganti nama toko.
+/* V116.3 — Target per toko per brand + upload langsung dari sheet "Target 2027" + ganti nama toko.
    1) Upload Data → kartu Target menerima file dengan tata letak "Store | Brand | Uraian | Jan … Des" (sheet Target 2027):
         baris "Total 2027"            → targets.target_total per toko-bulan
         baris brand (Tigalapankaos, MAMU, MYNO, DTF, Sublim & Jersey) → target brand per toko (app_settings)
@@ -60,6 +60,55 @@
         !Number(i.r.target_komersial) && !Number(i.r.target_user)));
     };
   }
+
+  /* V116.3: GRAFIKA sebagai brand.
+     - "TIGALAPAN GRAFIKA", "GRAFIKA", "DTF", "SUBLIM…" → brand GRAFIKA (target toko & target perusahaan ikut terbaca).
+     - Seluruh penjualan toko Grafika (outlet Moka TIGALAPAN GRAFIKA) dihitung sebagai brand GRAFIKA pada filter brand.
+     - Pilihan GRAFIKA muncul di filter Brand dashboard. */
+  if (typeof canonicalProductBrand === 'function') {
+    const oldCanon = canonicalProductBrand;
+    canonicalProductBrand = function (value) {
+      const key = String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (key === 'GRAFIKA' || key === 'TIGALAPANGRAFIKA' || key === 'DTF' || key.startsWith('SUBLIM')) return 'GRAFIKA';
+      return oldCanon(value);
+    };
+  }
+  function grafikaStoreIds() {
+    return ((typeof S !== 'undefined' && S.stores) || [])
+      .filter(st => /GRAFIKA/i.test(String(st.name || '')) || canonicalProductBrand(st.brand) === 'GRAFIKA')
+      .map(st => Number(st.id));
+  }
+  function addGrafikaScope() {
+    if (typeof S === 'undefined') return;
+    S.brandStores = S.brandStores || [];
+    for (const id of grafikaStoreIds())
+      if (!S.brandStores.some(r => Number(r.store_id) === id && canonicalProductBrand(r.brand) === 'GRAFIKA'))
+        S.brandStores.push({ store_id: id, brand: 'GRAFIKA' });
+  }
+  if (window.V38) {
+    let facts = window.V38.brandFacts;
+    Object.defineProperty(window.V38, 'brandFacts', {
+      configurable: true,
+      get() { return facts; },
+      set(rows) {
+        if (Array.isArray(rows)) {
+          const ids = grafikaStoreIds();
+          if (ids.length) rows = rows.map(r => ids.includes(Number(r.store_id)) ? Object.assign({}, r, { brand: 'GRAFIKA' }) : r);
+        }
+        facts = rows;
+      }
+    });
+  }
+  if (typeof loadAll === 'function') {
+    const oldLoadAll = loadAll;
+    loadAll = async function () {
+      const result = await oldLoadAll.apply(this, arguments);
+      addGrafikaScope();
+      try { if (typeof fillFilters === 'function' && S.ready) fillFilters(); } catch (e) { /* abaikan */ }
+      return result;
+    };
+  }
+  addGrafikaScope();
 
   /* ---------- parser tata letak "Store | Brand | Uraian | bulan" ---------- */
   function cell(v) { return String(v ?? '').trim(); }
