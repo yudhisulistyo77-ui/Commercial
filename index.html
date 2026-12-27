@@ -921,9 +921,12 @@ const MONTH_WORDS = {januari:1,februari:2,maret:3,april:4,mei:5,juni:6,juli:7,ag
 const SEGMENS = ['KOMERSIAL TIGALAPAN','KOMERSIAL MAMU','USER TIGALAPAN','USER MAMU'];
 
 /* ---------- state ---------- */
+/* Tahun berjalan menurut WITA; daftar pilihan tahun selalu sampai tahun depan. */
+const THIS_YEAR = Number(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Makassar',year:'numeric'}).format(new Date()));
+const YEAR_OPTIONS = Array.from({length:THIS_YEAR+1-2024+1},(_,i)=>2024+i);
 const S = {
   url:'https://qrabkayuwglmlaouliwn.supabase.co', key:'', ready:false,
-  year:2026, years:[2026], month:0, brand:'', store:'', spv:'',
+  year:THIS_YEAR, years:[THIS_YEAR], month:0, brand:'', store:'', spv:'',
   stores:[], aliases:[], dash:[], growth:[], trx:[], map:[], unmapped:[],
   metrics:[], entries:[], pdca:[], settings:{}, logs:[],
   itemRows:[], itemScope:'', people:[], brandTargets:[], chanTargets:[], mkt:[], dashAll:[], trxAll:[], pica:[], pm:[], rollCache:new Map(),
@@ -1514,7 +1517,7 @@ if(!window.__msdDocClick){ window.__msdDocClick=true;
 function fillFilters(){
   restoreSharedFiltersV61();
   multiSelectDropdown($('#f-year'),
-    [2024,2025,2026,2027].map(y=>({value:String(y),label:String(y)})),
+    YEAR_OPTIONS.map(y=>({value:String(y),label:String(y)})),
     S.years.map(String),
     arr=>{ S.years=arr.map(Number).sort((a,b)=>a-b); if(!S.years.length) S.years=[new Date().getFullYear()];
       S.year=Math.max(...S.years); S.itemScope=''; loadAll(); },
@@ -2626,7 +2629,7 @@ function renderSales(){
      aturan" di Database Sales Type, Pengaturan). Diletakkan SEBELUM filter `rows` dan return awal supaya
      tetap tampil walau tabel di bawahnya kosong. */
   const addStore=el('select',{},S.stores.map(s=>el('option',{value:String(s.id)},s.name)));
-  const addYear=el('select',{},[2024,2025,2026,2027].map(y=>el('option',{value:String(y),selected:y===S.year?'':null},String(y))));
+  const addYear=el('select',{},YEAR_OPTIONS.map(y=>el('option',{value:String(y),selected:y===S.year?'':null},String(y))));
   const addMonth=el('select',{},MONTHS.map((m,i)=>el('option',{value:String(i+1),selected:(S.month||new Date().getMonth()+1)===i+1?'':null},m)));
   const addTk=el('input',{type:'text',inputmode:'numeric',placeholder:'0',style:'width:130px;text-align:right'});
   const addTu=el('input',{type:'text',inputmode:'numeric',placeholder:'0',style:'width:130px;text-align:right'});
@@ -6885,7 +6888,7 @@ $('#f-clear').onclick=()=>{
      sebelumnya walau datanya sudah balik ke "Semua (YTD)" di baliknya, persis laporan user "clear tidak
      merubah ke tampilan awal". Diperbaiki dengan eksplisit mengembalikan .value tiap kontrol native
      (<select>) yang TIDAK lewat multiSelectDropdown (f-month, f-range sudah ada sebelumnya). */
-  S.year=2026; S.years=[2026]; S.month=0; S.brand=''; S.store=''; S.spv=''; S.monthRange=null; S.rangeTag=''; S.itemScope='';
+  S.year=THIS_YEAR; S.years=[THIS_YEAR]; S.month=0; S.brand=''; S.store=''; S.spv=''; S.monthRange=null; S.rangeTag=''; S.itemScope='';
   $('#f-month').value='0';
   $('#f-range').value=''; $('#f-custom-wrap').style.display='none';
   fillFilters(); loadAll();
@@ -7138,7 +7141,7 @@ function appendProgramStoreRecap(host,prog,year,m1,m2){
 }
 
 /* Google Review: daily increments, monthly targets, immutable carried baselines. */
-const REVIEW={year:2026,month:Number(opsToday().slice(5,7)),tab:'dashboard',query:'',sort:'reviewAchievement',date:'',store:''};
+const REVIEW={year:THIS_YEAR,month:Number(opsToday().slice(5,7)),tab:'dashboard',query:'',sort:'reviewAchievement',date:'',store:''};
 const REVIEW_PREFIX='google_review_v1_';
 const REVIEW_MAP_DEFAULTS=[{"name": "TIGALAPANKAOS BTP", "maps_url": "https://maps.app.goo.gl/tnwF19rHbEKSffc28", "address": "Jl. Bumi Tamalanrea Permai II No.1, Tamalanrea, Kec. Tamalanrea, Kota Makassar, Sulawesi Selatan 90245"}, {"name": "MAMU BTP", "maps_url": "https://maps.app.goo.gl/W5t4FNxcDZdYLN9J6", "address": "Jl. Kesenangan 3 poros Blok M, Tamalanrea, Kec. Tamalanrea, Kota Makassar, Sulawesi Selatan 90245"}, {"name": "MAMU TAMALATE", "maps_url": "https://maps.app.goo.gl/NC1R8c1hHBepGQ9F6", "address": "Jl. Bonto Daeng Ngirate, Bonto Makkio, Kec. Rappocini, Kota Makassar, Sulawesi Selatan 90222"}, {"name": "MAMU GOWA", "maps_url": "https://maps.app.goo.gl/Q45osmjGT1aJgerJA", "address": "Jl. Sultan Hasanuddin No.175, Pandang Pandang, Kec. Somba Opu, Kabupaten Gowa, Sulawesi Selatan 90221"}, {"name": "TIGALAPANKAOS PALU", "maps_url": "https://maps.app.goo.gl/EsDk6YNQBhP6KNKK7", "address": "Jl. Kemiri, Kamonji, Kec. Palu Bar., Kota Palu, Sulawesi Tengah 94111"}, {"name": "TIGALAPANKAOS POLMAN", "maps_url": "https://maps.app.goo.gl/UyHH6cjEmzFoDwvs9", "address": "Jl. Jend. Sudirman No.3, Sidodadi, Kec. Wonomulyo, Kabupaten Polewali Mandar, Sulawesi Barat 91342"}, {"name": "TIGALAPANKAOS BONE", "maps_url": "https://maps.app.goo.gl/SVZxhApr2EDXoiA6A", "address": "Jl. Jend. Ahmad Yani No.29b, Jeppee, Kec. Tanete Riattang Bar., Kabupaten Bone, Sulawesi Selatan 92732"}, {"name": "MAMU KENDARI", "maps_url": "https://maps.app.goo.gl/edZ3MQv8eyZkfMs28", "address": "Jl. Sao Sao No.212 C, Bende, Kec. Kadia, Kota Kendari, Sulawesi Tenggara 93111"}, {"name": "TIGALAPANKAOS MANADO", "maps_url": "https://maps.app.goo.gl/9vwaKmMbL8b8CzDW8", "address": "Jl. Sarapung No.3-7, Lawangirung, Kec. Wenang, Kota Manado, Sulawesi Utara 95111"}, {"name": "TIGALAPANKAOS SAMARINDA", "maps_url": "https://maps.app.goo.gl/WKtbDtqJtA79DzKW9", "address": "Jl. KH. Abul Hasan No.8-9, Ps. Pagi, Kec. Samarinda Kota, Kota Samarinda, Kalimantan Timur 75111"}, {"name": "MAMU PALOPO", "maps_url": "https://maps.app.goo.gl/iuHWJGTWpjyEqjMW8", "address": "Jl. Kelapa, Dangerakko, Kec. Wara, Kota Palopo, Sulawesi Selatan"}, {"name": "TIGALAPANKAOS TORAJA", "maps_url": "https://www.google.com/maps/place/Tigalapan+Kaos+-+Toraja/@-2.9613512,119.914573,17z/data=!3m1!4b1!4m6!3m5!1s0x2d93c310a2171407:0x25194ad4b2af56f6!8m2!3d-2.9613512!4d119.914573!16s%2Fg%2F11zfrrtwfk?entry=ttu&g_ep=EgoyMDI2MDYwOS4wIKXMDSoASAFQAw%3D%3D", "address": "Jln. Tanete No 7, Kec Tallunglipu, Kab Toraja Utara, Toraja, Sulawesi Selatan 91833"}];
 
@@ -7310,7 +7313,7 @@ function renderKpiSpvDashboard(p,names,year,month){
 }
 
 /* Reset only a selected store/month. The login mechanism remains unchanged. */
-const UPLOAD_RESET={kind:'sales',store:'',year:2026,month:Number(opsToday().slice(5,7)),preview:null,backupReady:false,busy:false};
+const UPLOAD_RESET={kind:'sales',store:'',year:THIS_YEAR,month:Number(opsToday().slice(5,7)),preview:null,backupReady:false,busy:false};
 const UPLOAD_RESET_KINDS={sales:'Sales Type',item:'Item Sales',both:'Sales Type + Item Sales',trx:'Transaksi (upload / input manual)',target:'Target toko (upload / input manual)'};
 function uploadResetScope(kind,store,year,month){const sid=Number(store),y=Number(year),m=Number(month);if(!Object.hasOwn(UPLOAD_RESET_KINDS,kind)||!Number.isSafeInteger(sid)||sid<1||!S.stores.some(s=>Number(s.id)===sid)||!Number.isInteger(y)||y<2000||y>2100||!Number.isInteger(m)||m<1||m>12)throw Error('Pilih jenis data, satu toko, tahun dan bulan yang valid.');return {kind,store_id:sid,year:y,month:m};}
 function uploadResetPlans(scope){const q=`store_id=eq.${scope.store_id}&year=eq.${scope.year}&month=eq.${scope.month}`,auto='&or=(is_manual.eq.false,is_manual.is.null)',plans=[];if(['sales','both'].includes(scope.kind))plans.push({table:'sales_type_raw',label:'Sales Type sumber',query:q,kind:'SALES_TYPE',conflict:'id'},{table:'sales_actual',label:'Rekap sales otomatis',query:q+auto,conflict:'id'},{table:'transaksi',label:'Transaksi/AOV otomatis',query:q+auto,conflict:'id'});if(['item','both'].includes(scope.kind))plans.push({table:'item_sales',label:'Item Sales',query:q,kind:'ITEM_SALES',conflict:'id'});if(scope.kind==='trx')plans.push({table:'transaksi',label:'Transaksi upload / manual',query:q+'&is_manual=eq.true',conflict:'id'});if(scope.kind==='target')plans.push({table:'targets',label:'Target toko bulanan',query:q,conflict:'store_id,year,month'});return plans;}
@@ -7381,7 +7384,7 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="member-v27.js?v=34"></script>
 <script src="member-ui-v27.js?v=37"></script>
 <script src="commercial-v28.js?v=115"></script>
-<script src="member-monthly-v37.js?v=38"></script>
+<script src="member-monthly-v37.js?v=39"></script>
 <script src="auth-v58.js?v=69"></script>
 <script src="commercial-v38.js?v=114"></script>
 <script src="member-analytics-v39.js?v=75"></script>

@@ -8,7 +8,7 @@
   S.month=Number(S.month)||Number(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Makassar'}).format(new Date()).slice(5,7));
   S.monthRange=null;
   host.replaceChildren();
-  const years=opsSelect([2024,2025,2026,2027].map(y=>[y,String(y)]),S.year,{'aria-label':'Tahun transaksi member'});
+  const years=opsSelect(YEAR_OPTIONS.map(y=>[y,String(y)]),S.year,{'aria-label':'Tahun transaksi member'});
   const months=opsSelect(MONTHS.map((m,i)=>[i+1,m]),S.month,{'aria-label':'Bulan transaksi member'});
   years.onchange=()=>{S.year=+years.value;show(host)};months.onchange=()=>{S.month=+months.value;show(host)};
   const stores=el('div');multiSelectDropdown(stores,S.stores.map(s=>({value:String(s.id),label:s.name})),storeList(),arr=>{S.store=arr.join(',');show(host)},{allLabel:'Semua cabang yang diizinkan'});
