@@ -15,7 +15,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from moka_sync import Moka, Supa, HttpError, find_store, BRANDS, norm, brand_name  # noqa: E402
+from moka_sync import Moka, Supa, HttpError, find_store, BRANDS, norm, brand_name, pub  # noqa: E402
 
 WITA = timezone(timedelta(hours=8))
 BATCH = int(os.environ.get('STOCK_BATCH_SIZE', '1000'))
@@ -24,14 +24,14 @@ DRY_RUN = os.environ.get('DRY_RUN', '0').lower() in ('1', 'true', 'yes')
 
 
 def log(msg):
-    print(msg, flush=True)
+    print(pub(msg), flush=True)
 
 
 def summary(md):
     path = os.environ.get('GITHUB_STEP_SUMMARY')
     if path:
         with open(path, 'a', encoding='utf-8') as fh:
-            fh.write(md + '\n')
+            fh.write(pub(md) + '\n')
 
 
 def num(v):

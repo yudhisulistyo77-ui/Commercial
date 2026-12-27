@@ -15,7 +15,7 @@ Meja:
 Env: SUPABASE_URL, SUPABASE_KEY (service), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (opsional),
      OFFICE_DESKS (auto | semua | sales,stock,... | telegram_setup | telegram_test), OFFICE_DRY=1, DASHBOARD_URL.
 """
-import json, math, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import json, math, os, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from html import escape
@@ -32,8 +32,17 @@ DESK_NAMES = {"sales": "Analis Sales", "stock": "Admin Stok", "visit": "Sekretar
 CACHE = {}
 
 
+# V123: repo publik = log GitHub Actions dapat dibaca siapa saja. Nominal & jumlah besar disamarkan di log/ringkasan;
+# angka lengkap tetap tersimpan di database dan tampil di aplikasi setelah login.
+_AMOUNT = re.compile(r"(?:Rp\s*)?-?(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d{5,}(?:\.\d+)?)")
+
+
+def pub(text):
+    return _AMOUNT.sub("•••", str(text)) if os.environ.get("GITHUB_ACTIONS") else str(text)
+
+
 def log(*a):
-    print(*a, flush=True)
+    print(*(pub(x) for x in a), flush=True)
 
 
 # ------------------------------------------------------------------ HTTP / Supabase
@@ -681,7 +690,7 @@ def tg_send(text):
     if not token or not chat or not text:
         return False
     if DRY:
-        log("  [uji] Telegram:\n" + text); return True
+        log("  [uji] Telegram:\n" + ("(isi tidak ditampilkan di log publik)" if os.environ.get("GITHUB_ACTIONS") else text)); return True
     chunks, cur = [], ""
     for line in text.split("\n"):
         if len(cur) + len(line) > 3800:
@@ -710,7 +719,7 @@ def telegram_setup():
     if not chats:
         log("Belum ada pesan. Masukkan bot ke grup, kirim pesan apa saja di grup (mis. /start), lalu jalankan lagi.")
     for cid, title in chats.items():
-        log(f"CHAT ID: {cid}   ← {title}")
+        print(f"CHAT ID: {cid}", flush=True)  # tanpa nama grup/orang; angka harus utuh agar bisa disalin
     log("Salin CHAT ID grup ke GitHub Secret TELEGRAM_CHAT_ID (angka grup biasanya diawali tanda minus).")
 
 
@@ -900,7 +909,7 @@ def main():
             db.patch("commercial_office_tasks_v96", f"desk=eq.{key}&kind=eq.{task['kind']}&status=eq.pending&dedupe=neq.{task['dedupe']}",
                      {"status": "expired", "note": "Digantikan usulan yang lebih baru"})
             db.insert("commercial_office_tasks_v96", [task], prefer="resolution=ignore-duplicates,return=minimal", conflict="dedupe")
-        log(f"{'✓' if res['status'] in ('ok', 'idle') else '!' if res['status'] == 'warn' else '✗'} {DESK_NAMES[key]:<17} {timing[key]:5.1f}s  {res['summary']}")
+        log(f"{'✓' if res['status'] in ('ok', 'idle') else '!' if res['status'] == 'warn' else '✗'} {DESK_NAMES[key]:<17} {timing[key]:5.1f}s" + ("" if os.environ.get("GITHUB_ACTIONS") else f"  {res['summary']}"))
     if ai and ai.get("briefing"):
         brief = [str(b) for b in ai["briefing"]][:6]
         db.insert("commercial_office_reports_v96", [{"desk": "ai", "status": "ok", "period": str(TODAY), "title": f"Analisa AI {tgl(TODAY)}",

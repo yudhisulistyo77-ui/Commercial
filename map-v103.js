@@ -23,9 +23,9 @@ const M=window.MAP103={map:null,layer:null,markers:new Map(),edit:{on:false,pend
 const norm=s=>String(s||'').toUpperCase().replace(/TIGALAPAN\s+KAOS/,'TIGALAPANKAOS').replace(/\s+/g,' ').trim();
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* V104: brand ketiga (mis. BAJUTA CLOTHING) tidak lagi dianggap TIGALAPANKAOS */
-const brandOf=n=>/MAMU/i.test(n)?'MAMU':/TIGALAPAN/i.test(n)?'TIGALAPAN':'OTHER';
+const brandOf=n=>/MAMU/i.test(n)?'MAMU':/GRAFIKA/i.test(n)?'GRAFIKA':/TIGALAPAN/i.test(n)?'TIGALAPAN':'OTHER';
 const brandLbl=s=>s.brand==='MAMU'?'MAMU':s.brand==='TIGALAPAN'?'TIGALAPANKAOS':String(s.name||'').toUpperCase();
-const BRAND_C={MAMU:'#e07a3f',TIGALAPAN:'#5b5bd6',OTHER:'#0e9f6e'};
+const BRAND_C={MAMU:'#e07a3f',TIGALAPAN:'#5b5bd6',GRAFIKA:'#c9720f',OTHER:'#0e9f6e'};
 /* V122: daftar SPV dari tabel people, supaya SPV baru ikut tampil */
 const spvs=()=>{const p=(S.people||[]).filter(x=>x.role==='SPV'&&x.is_active!==false).map(x=>[String(x.name).toUpperCase(),x.label||x.name]);return p.length?p:[['ILHAM','SPV Ilham'],['ZULTAN','SPV Zultan']];};
 const spvName=k=>spvs().find(x=>x[0]===k)?.[1]||k;
@@ -100,7 +100,7 @@ function arc(a,b,bend){const n=24,mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,dx=b[0]-a[0]
 function routePath(s,mode){const legs=(LEGS[Object.keys(LEGS).find(k=>nk(k)===s.key)]||{})[mode];const pts=legs?[...legs,s.ll]:[DC,s.ll];const bend=mode==='udara'?0.18:mode==='laut'?-0.12:0.04;const out=[];for(let i=1;i<pts.length;i++){const seg=arc(pts[i-1],pts[i],mode==='darat'?0.03:bend);if(i>1)seg.shift();out.push(...seg);}return out;}
 function pathKm(pts){let d=0;for(let i=1;i<pts.length;i++)d+=km(pts[i-1],pts[i]);return d;}
 function pin(s){const c=BRAND_C[s.brand];return L.divIcon({className:'mp-pin',iconSize:[34,44],iconAnchor:[17,42],popupAnchor:[0,-38],
- html:`<div class="mp-drop" style="--c:${c}"><span>${s.brand==='MAMU'?'M':'T'}</span></div><div class="mp-shadow"></div>`});}
+ html:`<div class="mp-drop" style="--c:${c}"><span>${s.brand==='MAMU'?'M':s.brand==='GRAFIKA'?'G':'T'}</span></div><div class="mp-shadow"></div>`});}
 function popup(s){const g=`https://www.google.com/maps/dir/?api=1&destination=${s.ll[0]},${s.ll[1]}`;
  return `<div class="mp-pop"><div class="mp-pop-h" style="--c:${BRAND_C[s.brand]}">${esc(brandLbl(s))}</div><b>${esc(s.name)}</b>
  <p>${esc(s.address||'Alamat belum diisi')}</p><div class="mp-chips"><span>${esc(spvName(s.spv)||'SPV belum diatur')}</span><span>${s.dist<1?'Kantor pusat':Math.round(s.dist).toLocaleString('id-ID')+' km dari Makassar'}</span>${s.exact?'':'<span class="mp-approx">titik perkiraan</span>'}</div>
@@ -159,8 +159,8 @@ async function show(){
   /* V108: tombol dikelompokkan dalam bilah alat yang rata & sama lebar */
   el('div',{class:'mp-toolbar',role:'toolbar','aria-label':'Alat peta'},
    el('button',{class:'btn sm pri',onclick:()=>storeForm()},'＋ Tambah toko'),el('button',{class:'btn sm',onclick:()=>editCoords(list)},'Atur titik & jalur'),el('button',{class:'btn sm mp-editbtn',onclick:toggleEdit},M.edit.on?'Selesai geser':'✋ Geser penanda'),el('button',{class:'btn sm',onclick:()=>tool('dist')},'📏 Jarak antar toko'),el('button',{class:'btn sm',onclick:()=>tool('air')},'✈ Bandara → toko'),el('button',{class:'btn sm',onclick:()=>tool('bus')},'🚌 Terminal → toko'),el('button',{class:'btn sm',onclick:()=>tool('port')},'⚓ Pelabuhan → toko'),el('button',{class:'btn sm',onclick:()=>matrix(list)},'Tabel jarak'),el('button',{class:'btn sm',onclick:()=>window.MAPPOI104?.open()},'🏪 Sekitar toko'),el('button',{class:'btn sm',onclick:()=>document.getElementById('hd-v104')?.scrollIntoView({behavior:'smooth'})},'📅 Hari besar')),
-  el('div',{class:'mp-stats'},...[['Toko',list.length],['Kota/kabupaten',cities.size],['MAMU',list.filter(s=>s.brand==='MAMU').length],['TIGALAPANKAOS',list.filter(s=>s.brand==='TIGALAPAN').length],...(list.some(s=>s.brand==='OTHER')||M.missing.length?[['Brand lain',list.filter(s=>s.brand==='OTHER').length+M.missing.filter(s=>s.brand==='OTHER').length]]:[]),['Terjauh dari Makassar',far.dist?Math.round(far.dist).toLocaleString('id-ID')+' km · '+far.city:'—']].map(([k,v])=>el('div',{class:'mp-stat'},el('span',{},k),el('b',{},String(v))))),
-  el('div',{class:'mp-bar'},q,sel('mp-brand',[['','Semua brand'],['MAMU','MAMU'],['TIGALAPAN','TIGALAPANKAOS'],['OTHER','Brand lain (mis. Bajuta)']],M.f.brand,v=>{M.f.brand=v;refresh();}),sel('mp-spv',[['','Semua SPV'],...spvs()],M.f.spv,v=>{M.f.spv=v;refresh();}),
+  el('div',{class:'mp-stats'},...[['Toko',list.length],['Kota/kabupaten',cities.size],['MAMU',list.filter(s=>s.brand==='MAMU').length],['TIGALAPANKAOS',list.filter(s=>s.brand==='TIGALAPAN').length],...(list.some(s=>s.brand==='GRAFIKA')||M.missing.some(s=>s.brand==='GRAFIKA')?[['GRAFIKA',list.filter(s=>s.brand==='GRAFIKA').length+M.missing.filter(s=>s.brand==='GRAFIKA').length]]:[]),...(list.some(s=>s.brand==='OTHER')||M.missing.some(s=>s.brand==='OTHER')?[['Brand lain',list.filter(s=>s.brand==='OTHER').length+M.missing.filter(s=>s.brand==='OTHER').length]]:[]),['Terjauh dari Makassar',far.dist?Math.round(far.dist).toLocaleString('id-ID')+' km · '+far.city:'—']].map(([k,v])=>el('div',{class:'mp-stat'},el('span',{},k),el('b',{},String(v))))),
+  el('div',{class:'mp-bar'},q,sel('mp-brand',[['','Semua brand'],['MAMU','MAMU'],['TIGALAPAN','TIGALAPANKAOS'],['GRAFIKA','GRAFIKA'],['OTHER','Brand lain (mis. Bajuta)']],M.f.brand,v=>{M.f.brand=v;refresh();}),sel('mp-spv',[['','Semua SPV'],...spvs()],M.f.spv,v=>{M.f.spv=v;refresh();}),
    el('button',{class:'btn sm',onclick:()=>{M.f={brand:'',spv:'',q:'',modes:{darat:true,laut:true,udara:true}};show();}},'Tampilkan semua')),
   el('div',{class:'mp-modes',role:'group','aria-label':'Jalur distribusi'},el('b',{},'Jalur distribusi dari DC:'),...Object.entries(MODES).map(([k,m])=>{const c=el('input',{type:'checkbox'});c.checked=!!M.f.modes[k];c.onchange=()=>{M.f.modes[k]=c.checked;refresh();};return el('label',{class:'mp-mode'},c,el('i',{style:`--c:${m.c}`,class:'mp-mline mp-l-'+k}),m.icon+' '+m.t);})),
   M.poiBar=el('div',{class:'mp-poibar'}),

@@ -114,12 +114,21 @@ except ValueError:
     BRANDS = dict(DEFAULT_BRANDS)
 
 
+# V123: repo publik = log GitHub Actions dapat dibaca siapa saja. Nominal & jumlah besar disamarkan di log/ringkasan;
+# angka lengkap tetap tersimpan di database dan tampil di aplikasi setelah login.
+_AMOUNT = re.compile(r"(?:Rp\s*)?-?(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d{5,}(?:\.\d+)?)")
+
+
+def pub(text):
+    return _AMOUNT.sub("•••", str(text)) if os.environ.get("GITHUB_ACTIONS") else str(text)
+
+
 def log(msg):
-    print(msg, flush=True)
+    print(pub(msg), flush=True)
 
 
 def warn(msg):
-    print(f"::warning::{msg}", flush=True)
+    print(f"::warning::{pub(msg)}", flush=True)
 
 
 class HttpError(Exception):
@@ -575,7 +584,7 @@ def fetch_store_month(ctx, outlet, sid, period):
             log(f"  … {outlet['name']}: menarik transaksi {fetch_from:%d/%m}–{fetch_to:%d/%m} "
                 f"(±{int(summ.get('number_of_transactions') or 0):,} nota; toko besar bisa 10–20 menit)")
             pays = ctx.moka.transactions(oid, since, until)
-            log(f"  … {outlet['name']}: {len(pays):,} nota diterima dalam {time.time() - t_tx:.0f} dtk")
+            log(f"  … {outlet['name']}: transaksi diterima dalam {time.time() - t_tx:.0f} dtk")
         else:
             pays = []
         res["payments"] = len(pays)
@@ -1214,10 +1223,8 @@ def main():
                                               "status": "ERROR", "message": "; ".join(res["errors"])[:500]}])
                 except HttpError:
                     pass
-            s = res.get("summary") or {}
             mark = {"OK": "✓", "WARN": "!", "SKIP": "·", "UNCHANGED": "↷"}.get(res["status"], "✗")
-            log(f"  {mark} {res['outlet']:<26} {res['year']}-{res['month']:02d}  net {rp(float(s.get('net_sales') or 0)):>17}"
-                f"  trx {int(s.get('number_of_transactions') or 0):>6}  {len(res.get('sales_types') or {}):>3} sales type"
+            log(f"  {mark} {res['outlet']:<26} {res['year']}-{res['month']:02d}  {len(res.get('sales_types') or {}):>3} sales type"
                 f"  {len(res.get('items') or []):>5} item  dari {res.get('fetch_from', '-')}"
                 f"  {res['seconds']:>6}s {'; '.join(res['errors'])}" + (" · dilewati: "+res['skip_reason'] if res.get('skip_reason') else ''))
             results.append(res)
@@ -1252,7 +1259,7 @@ def main():
                 'summary':lambda oid,d1,d2: moka.sales_summary(oid,d1,d2)}
             member_result=sync_members(db,mapped,stores,aliases,periods,TZ,writing,
                 progress=member_progress_v62,**kw)
-            log(f"Member API OK: {member_result['customers']} customer; {member_result['receipts']} nota/refund; {member_result['http_requests']} request sumber.")
+            log(f"Member API OK: {member_result['http_requests']} request sumber.")
         except Exception as e:
             member_error=str(e) if type(e).__name__=='MemberSourceError' else 'Pemrosesan Member gagal ('+type(e).__name__+'); periksa SQL V47/V48 dan konfigurasi sumber.'
             warn(member_error)
@@ -1314,7 +1321,7 @@ def main():
     for r in wr:
         warn(f"{r['outlet']} {r['year']}-{r['month']:02d}: {r['errors'][0]}")
     for r in bad:   # V115: toko gagal tampil sebagai anotasi di halaman GitHub Actions (tanpa membuka log)
-        print(f"::error::{r['outlet']} {r.get('year','')}-{int(r.get('month') or 0):02d}: {(r.get('errors') or ['?'])[0][:400]}", flush=True)
+        print(f"::error::{r['outlet']} {r.get('year','')}-{int(r.get('month') or 0):02d}: {pub((r.get('errors') or ['?'])[0][:400])}", flush=True)
     for r in results:
         for n in r.get("notes") or []:
             log(f"· {r['outlet']} {r['year']}-{r['month']:02d}: {n}")
@@ -1346,23 +1353,21 @@ def main():
 
     if STEP_SUMMARY:
         with open(STEP_SUMMARY, "a", encoding="utf-8") as fh:
-            if member_error: fh.write("**Member gagal:** "+member_error+"\n\n")
-            elif member_result: fh.write(f"**Member API OK:** {member_result['customers']} customer, {member_result['receipts']} nota/refund.\n\n")
+            if member_error: fh.write("**Member gagal:** "+pub(member_error)+"\n\n")
+            elif member_result: fh.write("**Member API OK:** tersimpan.\n\n")
             fh.write(f"### Sinkron Moka {MODE.upper()} {'(uji coba)' if DRY_RUN else ''} — data s.d. {until_txt}\n\n")
-            fh.write("| Toko | Bulan | Net Sales | Transaksi | Sales Type | Item | Status |\n|---|---|---:|---:|---:|---:|---|\n")
+            fh.write("| Toko | Bulan | Sales Type | Item | Status |\n|---|---|---:|---:|---|\n")
             for r in sorted(results, key=lambda r: (r["year"], r["month"], r["outlet"])):
-                s = r.get("summary") or {}
-                fh.write(f"| {r['outlet']} | {r['year']}-{r['month']:02d} | {rp(float(s.get('net_sales') or 0))} | "
-                         f"{int(s.get('number_of_transactions') or 0):,} | {len(r.get('sales_types') or {})} | "
-                         f"{len(r.get('items') or [])} | {r['status']} {'; '.join(r['errors'])} |\n")
+                fh.write(f"| {r['outlet']} | {r['year']}-{r['month']:02d} | {len(r.get('sales_types') or {})} | "
+                         f"{len(r.get('items') or [])} | {r['status']} {pub('; '.join(r['errors']))} |\n")
             if item_results:
                 fh.write("\n| Toko | SKU Library | Status |\n|---|---:|---|\n")
                 for r in sorted(item_results, key=lambda r: r["outlet"]):
-                    fh.write(f"| {r['outlet']} | {r.get('rows', 0):,} | {r['status']} {'; '.join(r['errors'])} |\n")
+                    fh.write(f"| {r['outlet']} | {r.get('rows', 0):,} | {r['status']} {pub('; '.join(r['errors']))} |\n")
             if price_results:
                 fh.write("\n| Price List toko | Status | Keterangan |\n|---|---|---|\n")
                 for r in price_results:
-                    fh.write(f"| {r['outlet']} | {r['status']} | {r.get('reason') or '; '.join(r.get('errors',[]))} |\n")
+                    fh.write(f"| {r['outlet']} | {r['status']} | {pub(r.get('reason') or '; '.join(r.get('errors',[])))} |\n")
             unm = sorted({t for r in results for t in r.get("unmapped") or []})
             if unm:
                 fh.write(f"\n**Sales Type belum termapping:** {', '.join(unm)} — atur di Pengaturan → Pemetaan Sales Type.\n")

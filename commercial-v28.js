@@ -12,7 +12,7 @@
   'use strict';
   if (window.V28) return;
   const V28 = window.V28 = { run: null, active: null, poll: null, access: null, accessReady: false, revision: null };
-  const SEGMENT_BRANDS = ['TIGALAPAN', 'MAMU', 'MYNO', 'DEFECT'];
+  const SEGMENT_BRANDS = ['TIGALAPAN', 'MAMU', 'MYNO', 'GRAFIKA', 'DEFECT'];
   const SEGMENT_PAGES = new Set(['dash', 'sales', 'mkt', 'pdca', 'h2h', 'program']);
   const STORE_BRAND_PAGES = new Set(['review', 'trx', 'jam', 'pelanggan']);
   const ADMIN_PAGES = new Set(['upload', 'uploadreset', 'akses']);

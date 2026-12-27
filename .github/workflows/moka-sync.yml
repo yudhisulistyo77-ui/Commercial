@@ -143,15 +143,6 @@ jobs:
           urllib.request.urlopen(urllib.request.Request(url,headers=headers,data=body,method='PATCH'),timeout=30).close()
           PYFAIL
 
-      - name: Simpan hasil uji coba
-        if: always() && inputs.dry_run
-        uses: actions/upload-artifact@v4
-        with:
-          name: moka-sync-output
-          path: moka-sync-output/
-          if-no-files-found: ignore
-          retention-days: 7
-
   google-sheets:
     name: Update Google Sheet harian
     concurrency:
