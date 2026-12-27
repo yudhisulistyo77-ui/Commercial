@@ -6359,14 +6359,13 @@ function renderBrand(){
 const PICA_KINDS={TASK:'Tugas',ISSUE:'Issue',SPECIAL:'Penugasan khusus',MOM:'MOM'};
 /* V85: sub menu PICA per papan — SPV Ilham, SPV Zultan, Manager. Papan disimpan bersama progress (app_settings ops_v1_pica_<id>).
    Butir lama tanpa papan: ditebak dari PIC / SPV toko, selain itu masuk Manager. */
-const PICA_BOARDS={ILHAM:'SPV Ilham',ZULTAN:'SPV Zultan',MANAGER:'Manager'};
+const PICA_BOARDS={SHIDDIQ:'SPV Shiddiq',ILHAM:'SPV Ilham',ZULTAN:'SPV Zultan',MANAGER:'Manager'};
+const picaSpv=v=>['SHIDDIQ','ILHAM','ZULTAN'].find(k=>String(v||'').toUpperCase().includes(k))||'';
 function picaBoard(x){
   const b=opsGet('pica',String(x.id))?.board; if(PICA_BOARDS[b]) return b;
-  const pic=String(x.pic||'').toUpperCase(); if(/ILHAM/.test(pic)) return 'ILHAM'; if(/ZULTAN/.test(pic)) return 'ZULTAN';
-  const spv=String((S.stores||[]).find(s=>s.id===x.store_id)?.spv||'').toUpperCase(); if(/ILHAM/.test(spv)) return 'ILHAM'; if(/ZULTAN/.test(spv)) return 'ZULTAN';
-  return 'MANAGER';
+  return picaSpv(x.pic)||picaSpv((S.stores||[]).find(s=>s.id===x.store_id)?.spv)||'MANAGER';
 }
-function picaDefaultBoard(){const n=String(MASTER?.session?.user?.name||MASTER?.session?.user?.label||'').toUpperCase();return /ILHAM/.test(n)?'ILHAM':/ZULTAN/.test(n)?'ZULTAN':'';}
+function picaDefaultBoard(){return picaSpv(MASTER?.session?.user?.name||MASTER?.session?.user?.label);}
 async function picaPutMeta(id,patch){await opsPut('pica',String(id),{...(opsGet('pica',String(id))||{}),...patch});}
 const PICA_STATUS={OPEN:'Belum jalan',ON_PROGRESS:'Berjalan',DONE:'Selesai',DROPPED:'Dibatalkan'};
 const PICA_PRIO={HIGH:'Tinggi',MEDIUM:'Sedang',LOW:'Rendah'};
@@ -7417,8 +7416,8 @@ setInterval(masterRevisionCheck,45000);window.addEventListener('focus',masterRev
 <script src="visit-plan-v86.js?v=87"></script>
 <script src="visit-v87.js?v=120"></script>
 <script src="office-v96.js?v=109"></script>
-<script src="map-v103.js?v=109"></script>
-<script src="mpp-v112.js?v=121"></script>
+<script src="map-v103.js?v=122"></script>
+<script src="mpp-v112.js?v=122"></script>
 <script src="map-poi-v104.js?v=109"></script>
 <script src="holiday-v104.js?v=109"></script>
 <script src="brand-targets-v116.js?v=1163"></script>

@@ -95,7 +95,7 @@ function tabs(){return el('div',{class:'mpp-tabs',role:'tablist'},...[['org','St
 function seasonChip(s){return el('span',{class:'mpp-chip',style:`background:${SEASON_CLR[s]}22;color:color-mix(in srgb,${SEASON_CLR[s]} 55%,var(--ink));border-color:${SEASON_CLR[s]}66`},SEASON_LBL[s]);}
 async function show(){const p=$$('#p-mpp');if(!p)return;const epoch=++M.epoch;parkFilters();
   const c=cfg(),nowY=new Date(Date.now()+8*3600e3).getUTCFullYear(),nowM=new Date(Date.now()+8*3600e3).getUTCMonth()+1;
-  if(!M.planYear)M.planYear=nowM>=10?nowY+1:nowY;if(!M.orgMonth)M.orgMonth=M.planYear===nowY?nowM:1;const refYear=M.planYear-1;
+  if(!M.planYear)M.planYear=nowM>=10?nowY+1:nowY;if(!M.orgMonth)M.orgMonth=M.planYear===nowY?nowM:orgNormal(budgetOf(c));M.nowY=nowY;const refYear=M.planYear-1;
   const list=stores();
   if(M.store!=='all'&&(M.store==null||!list.some(s=>Number(s.id)===Number(M.store))))M.store='all';
   const yearSel=opsSelect([nowY-1,nowY,nowY+1].map(y=>[y,'Plan '+y]),M.planYear,{'aria-label':'Tahun plan MPP'});yearSel.onchange=()=>{M.planYear=Number(yearSel.value);M.orgMonth=null;show();};
@@ -234,12 +234,26 @@ function seasonView(c,scope,list,si,comp,season,refYear){const box=el('div',{cla
    Opr Manager > SPV Area > Toko dibaca dari tabel stores & people (sumber yang sama dengan Pengaturan > SPV Area & Toko).
    Jumlah orang: budget MPP tahunan bila ada (c.budget[tahun] = {mgr,spv,stores:{id:{sh,ash,staff}},units:[{name,spv,sh,ash,staff}]}, larik 12 bulan),
    selain itu memakai hitungan MPP (effHc). Nama per posisi: c.names[id toko][jabatan]=[nama]; unit yang belum terdaftar menyimpannya di units[].names.
-   Nama manager & SPV = tabel people (kolom label). Bila ada nama yang diisi, jumlah terisi dihitung dari nama; bila belum, dari kolom AKTUAL. Bagan tidak menyimpan salinan struktur toko sendiri. */
+   Nama manager & SPV = tabel people (kolom label). Bila ada nama yang diisi, jumlah terisi dihitung dari nama; bila belum, dari kolom AKTUAL. 
+   Susunan SPV per tahun: budget[tahun].areas=[{spv,name,units:[id toko | 'u'+indeks unit]}] = urutan kolom & folder. Untuk tahun yang belum berjalan,
+   SPV toko dibaca dari areas (rencana); untuk tahun berjalan dari stores.spv. orgApply menyalin rencana ke stores.spv. budget[tahun].tags[id] / units[].tag = penanda toko baru. */
 const BROLES=[['sh','Store Head'],['ash','Store Head Asst.'],['staff','Store Staff']];
 const isSupport=s=>/\bDC\b|GUDANG|WAREHOUSE/i.test(s.name||'');
 const personLabel=n=>(S.people||[]).find(p=>p.name===n)?.label||n;
 const activeSpv=()=>(S.people||[]).filter(p=>p.role==='SPV'&&p.is_active!==false).map(p=>p.name);
 const budgetOf=c=>c.budget?.[M.planYear]||null;
+const isPlan=B=>!!B?.areas&&M.planYear>M.nowY;
+const areaOf=(B,key)=>B?.areas?.find(a=>a.units.includes(key));
+const areaName=(B,spv)=>B?.areas?.find(a=>a.spv===spv)?.name||spvLabel(spv);
+const areaKind=(B,spv)=>{const j=(B?.areas||[]).findIndex(a=>a.spv===spv);return j<0?'SPV Area':'Supervisor Area '+(j+1);};
+/* bulan normal: semua unit sudah buka, jumlah orang paling sedikit (tanpa tambahan musim ramai) */
+function orgNormal(B){if(!B)return 1;const l=[...Object.values(B.stores||{}),...(B.units||[])],at=(b,m)=>BROLES.reduce((a,[k])=>a+N(b[k]?.[m]),0),used=l.filter(b=>[...Array(12).keys()].some(m=>at(b,m)));
+  const t=[...Array(12).keys()].map(m=>used.every(b=>at(b,m))?used.reduce((a,b)=>a+at(b,m),0):Infinity),j=t.indexOf(Math.min(...t));return t[j]===Infinity?1:j+1;}
+/* toko yang SPV-nya di aplikasi belum sama dengan rencana */
+const orgDiff=B=>(S.storesAll||S.stores||[]).filter(s=>{const a=areaOf(B,String(s.id));return a&&(s.spv||'')!==a.spv;});
+async function orgApply(B){const l=orgDiff(B);if(!l.length||guard())return;
+  if(!confirm('Terapkan susunan SPV '+M.planYear+' ke seluruh aplikasi?\n\n'+l.map(s=>s.name+': '+(s.spv?spvLabel(s.spv):'Belum ada SPV')+' → '+areaName(B,areaOf(B,String(s.id)).spv)).join('\n')+'\n\nFilter SPV, dashboard, dan KPI SPV ikut berubah, termasuk untuk bulan-bulan yang sudah lewat.'))return;
+  try{for(const s of l)await patchStore(s.id,{spv:areaOf(B,String(s.id)).spv});toast('Susunan SPV '+M.planYear+' sudah berlaku.');}catch(e){toast('Gagal menerapkan: '+e.message);}await loadAll();}
 function orgGap(plan,act){if(act==null)return null;const d=act-plan;return el('span',{class:'org-gap '+(d<0?'neg':'pos')},d===0?'lengkap':d<0?(-d)+' posisi kosong':'lebih '+d+' orang');}
 /* semua unit di bagan, dengan jumlah orang bulan terpilih */
 function orgUnits(c,si,comp){const B=budgetOf(c),i=M.orgMonth-1,roles=B?BROLES:ROLES,out=[];
@@ -249,41 +263,45 @@ function orgUnits(c,si,comp){const B=budgetOf(c),i=M.orgMonth-1,roles=B?BROLES:R
     if(b){const f=[...Array(12).keys()].find(m=>roles.some(([k])=>N(b[k]?.[m])>0));u.start=f==null?null:f;}out.push(u);};
   const plan=b=>Object.fromEntries(BROLES.map(([k])=>[k,N(b?.[k]?.[i])]));
   for(const s of S.storesAll||S.stores||[]){const on=s.is_active!==false,b=B?.stores?.[s.id];if(isSupport(s)||(!on&&!b))continue;
-    const u={id:s.id,name:s.name,brand:s.brand,zona:s.zona,spv:s.spv||'',mgr:s.opr_mgr||'',row:s,on,inBudget:!!b};
+    const u={id:s.id,name:s.name,brand:s.brand,zona:s.zona,spv:(isPlan(B)?areaOf(B,String(s.id))?.spv:s.spv)||'',tag:B?.tags?.[s.id],mgr:s.opr_mgr||'',row:s,on,inBudget:!!b};
     add(u,b,B?plan(b):effHc(c,comp,si,s.id,i));}
-  (B?.units||[]).forEach((b,j)=>add({unit:j,name:b.name,brand:/MAMU/i.test(b.name)?'MAMU':'',zona:'',spv:b.spv||'',mgr:null,on:false,inBudget:true},b,plan(b)));
-  return out;}
-function orgTree(units){const mgrs=new Map(),main=units.find(u=>u.mgr)?.mgr||'';
+  (B?.units||[]).forEach((b,j)=>add({unit:j,name:b.name,brand:/MAMU/i.test(b.name)?'MAMU':'',zona:'',spv:b.spv||'',mgr:null,on:false,inBudget:true,tag:b.tag,info:b.info},b,plan(b)));
+  const pos=u=>{const a=areaOf(B,u.key);return a?a.units.indexOf(u.key):999;};
+  return B?.areas?out.sort((a,b)=>pos(a)-pos(b)):out;}
+function orgTree(units,B){const rank=x=>{const j=(B?.areas||[]).findIndex(a=>a.spv===x);return j<0?99:j;};const mgrs=new Map(),main=units.find(u=>u.mgr)?.mgr||'';
   for(const u of units){const m=u.mgr??main;if(!mgrs.has(m))mgrs.set(m,new Map());const g=mgrs.get(m);if(!g.has(u.spv))g.set(u.spv,[]);g.get(u.spv).push(u);}
   /* SPV aktif yang belum memegang toko tetap tampil supaya bisa diisi */
   const used=new Set(units.map(u=>u.spv));if(mgrs.has(main))for(const n of activeSpv())if(!used.has(n))mgrs.get(main).set(n,[]);
-  return [...mgrs].map(([mgr,g])=>({mgr,main:mgr===main,cols:[...g].map(([spv,list])=>({spv,list})).sort((a,b)=>(a.spv==='')-(b.spv==='')||a.spv.localeCompare(b.spv,'id'))}));}
+  return [...mgrs].map(([mgr,g])=>({mgr,main:mgr===main,cols:[...g].map(([spv,list])=>({spv,list})).sort((a,b)=>(a.spv==='')-(b.spv==='')||rank(a.spv)-rank(b.spv)||a.spv.localeCompare(b.spv,'id'))}));}
 /* ambil nilai terbaru sebelum menyimpan supaya isian orang lain tidak tertimpa */
 async function orgSave(mut){const row=(await DB.sel('app_settings?select=value&key=eq.'+KEY))[0];if(row)S.settings[KEY]=row.value;await saveOv((ov,c)=>mut(c,ov));}
 /* nama manager / SPV: tabel people, sama dengan Pengaturan > Daftar SPV / PIC. key kosong = SPV baru */
 function orgPerson(role,key){const row=key?(S.people||[]).find(p=>p.name===key):null,isSpv=role==='SPV',{box,modal}=opsModal(key?'Ubah nama '+(isSpv?'SPV Area':'Operation Manager'):'Isi SPV Area');
-  const name=opsInput(key?(isSpv?spvLabel(key):personLabel(key)):'','text',{maxlength:80,placeholder:isSpv?'mis. SPV Budi':'Nama'}),err=el('p',{class:'note warn',role:'alert',hidden:''}),save=el('button',{class:'btn pri',type:'submit'},'Simpan');
+  const name=opsInput(key?(isSpv?spvLabel(key):personLabel(key)):'','text',{maxlength:80,placeholder:isSpv?'mis. SPV Budi':'Nama'}),was=name.value,err=el('p',{class:'note warn',role:'alert',hidden:''}),save=el('button',{class:'btn pri',type:'submit'},'Simpan');
   const form=el('form',{class:'ops-form'},opsField('Nama yang ditampilkan',name),el('p',{class:'sub'},'Nama ini dipakai di seluruh aplikasi, sama dengan Pengaturan > Daftar SPV / PIC.'),err,el('div',{class:'rowline'},save,el('button',{class:'btn',type:'button',onclick:()=>modal.remove()},'Batal')));
   form.onsubmit=async e=>{e.preventDefault();if(guard())return;save.disabled=true;err.hidden=true;try{const label=name.value.trim().replace(/\s+/g,' ');if(!label)throw Error('Nama belum diisi.');
       let k=key;if(row)await DB.patch('people','id=eq.'+Number(row.id),{label});
       else{if(!k){k=label.replace(/^SPV\s+/i,'').toUpperCase();if((S.people||[]).some(p=>p.name.toUpperCase()===k))throw Error('Nama '+k+' sudah ada di Daftar SPV / PIC.');}
         await DB.write('people',[{name:k,label:!key&&!/^SPV\s/i.test(label)?'SPV '+label:label,role,is_active:true,sort_order:20}],'name');}
       const now=(await DB.sel('people?select=name,label&name=eq.'+encodeURIComponent(k)))[0];if(!now||(row&&now.label!==label))throw Error('akun ini tidak punya izin mengubah daftar SPV.');
+      if(isSpv&&cfg().budget?.[M.planYear]?.areas?.some(a=>a.spv===k)&&label!==was)await orgSave(c=>{c.budget[M.planYear].areas.find(a=>a.spv===k).name=label.replace(/^SPV\s+/i,'');});
+      if(!isSpv&&cfg().budget?.[M.planYear]?.mgrName&&label!==was)await orgSave(c=>{c.budget[M.planYear].mgrName=label;});
       modal.remove();toast('Nama tersimpan.');await loadAll();}catch(x){err.textContent='Gagal simpan: '+x.message;err.hidden=false;save.disabled=false;}};
   box.append(form);name.focus();}
 /* PATCH yang ditolak hak akses bisa tetap berstatus sukses tanpa mengubah baris, jadi hasilnya dibaca ulang */
-async function orgMove(u,spv,mgr){
-  if(u.id==null){await orgSave(c=>{c.budget[M.planYear].units[u.unit].spv=spv||null;});return;}
-  const body={spv:spv||null};if(mgr!==undefined&&(mgr||'')!==u.mgr)body.opr_mgr=mgr||null;
-  await DB.patch('stores','id=eq.'+Number(u.id),body);const now=(await DB.sel('stores?select=id,spv,opr_mgr&id=eq.'+Number(u.id)))[0];
+async function orgMove(u,spv,mgr){const B=budgetOf(cfg());
+  if(u.id!=null&&!isPlan(B)){const body={spv:spv||null};if(mgr!==undefined&&(mgr||'')!==u.mgr)body.opr_mgr=mgr||null;await patchStore(u.id,body);}
+  if(u.id==null||B?.areas)await orgSave(c=>{const Y=c.budget[M.planYear];if(u.id==null)Y.units[u.unit].spv=spv||null;if(!Y.areas)return;
+    for(const a of Y.areas)a.units=a.units.filter(k=>k!==u.key);if(!spv)return;let a=Y.areas.find(x=>x.spv===spv);if(!a)Y.areas.push(a={spv,units:[]});a.units.push(u.key);});}
+async function patchStore(id,body){await DB.patch('stores','id=eq.'+Number(id),body);const now=(await DB.sel('stores?select=id,spv,opr_mgr&id=eq.'+Number(id)))[0];
   if(!now||Object.keys(body).some(k=>(now[k]||null)!==body[k]))throw Error('akun ini tidak punya izin mengubah struktur toko.');}
 async function orgDrop(u,spv,mgr){if(!u||(u.spv===spv&&(u.mgr==null||u.mgr===mgr))||guard())return;
-  if(!confirm('Pindahkan '+u.name+' ke '+(spv?spvLabel(spv):'Belum ada SPV')+'?'+(u.id!=null?'\n\nPerubahan ini berlaku di seluruh aplikasi: filter SPV, dashboard, dan KPI SPV.':'')))return;
+  if(!confirm('Pindahkan '+u.name+' ke '+(spv?areaName(budgetOf(cfg()),spv):'Belum ada SPV')+'?'+(isPlan(budgetOf(cfg()))?'\n\nIni mengubah rencana '+M.planYear+'. SPV yang berlaku sekarang di aplikasi belum berubah.':u.id!=null?'\n\nPerubahan ini berlaku di seluruh aplikasi: filter SPV, dashboard, dan KPI SPV.':'')))return;
   try{await orgMove(u,spv,mgr);toast(u.name+' dipindahkan.');if(u.id!=null)await loadAll();else show();}catch(e){toast('Gagal memindahkan: '+e.message);}}
 function orgEdit(u,c,si,comp){const i=M.orgMonth-1,B=budgetOf(c),{box,modal}=opsModal('Ubah struktur · '+u.name),names=[...new Set([...activeSpv(),u.spv].filter(Boolean))];
-  const spv=opsSelect([['','Belum ada SPV'],...names.map(n=>[n,spvLabel(n)])],u.spv),err=el('p',{class:'note warn',role:'alert',hidden:''}),save=el('button',{class:'btn pri',type:'button'},'Simpan');
+  const spv=opsSelect([['','Belum ada SPV'],...names.map(n=>[n,areaName(B,n)])],u.spv),err=el('p',{class:'note warn',role:'alert',hidden:''}),save=el('button',{class:'btn pri',type:'button'},'Simpan');
   const range=opsSelect([['one','Hanya '+MONTHS[i]],['rest',MONTHS[i]+' sampai Desember'],['all','Semua bulan']],'one'),plan={},tb=el('tbody');
-  box.append(opsField('SPV Area',spv),el('p',{class:'sub'},u.id!=null?'Sama dengan Pengaturan > SPV Area & Toko. Filter SPV, dashboard, dan KPI SPV ikut berubah.':'Unit ini ada di budget tetapi belum terdaftar sebagai toko di app.'));
+  box.append(opsField('SPV Area',spv),el('p',{class:'sub'},isPlan(B)?'Rencana '+M.planYear+'. SPV yang berlaku sekarang di aplikasi belum berubah.':u.id!=null?'Sama dengan Pengaturan > SPV Area & Toko. Filter SPV, dashboard, dan KPI SPV ikut berubah.':'Unit ini ada di budget tetapi belum terdaftar sebagai toko di app.'));
   for(const [k,l] of ROLES){const bk=B&&BROLES.find(r=>r[0]===k);
     if(!B||bk){const ov=c.ov?.[u.id]?.[i+1]?.[k];plan[k]=opsInput(B?u.plan[k]:ov??'','number',{min:0,step:1,placeholder:B?'0':String(autoHc(comp,si,u.id,i)[k]),'aria-label':'Plan '+(bk?.[1]||l)});plan[k].dataset.o=plan[k].value;}
     if(plan[k])tb.append(el('tr',{},el('td',{},bk?.[1]||l),el('td',{},plan[k])));}
@@ -301,7 +319,7 @@ function orgEdit(u,c,si,comp){const i=M.orgMonth-1,B=budgetOf(c),{box,modal}=ops
   box.append(err,el('div',{class:'rowline'},save,el('button',{class:'btn',type:'button',onclick:()=>modal.remove()},'Batal')));}
 const line=(cls='')=>el('i',{class:'org-line '+cls,'aria-hidden':'true'});
 const orgHead=(cls,kind,name,meta,edit)=>el('div',{class:'org-node org-'+cls},el('small',{},kind),el('b',{},name),el('span',{},meta),M.edit&&edit?el('button',{type:'button',class:'btn sm','aria-label':'Ubah nama '+name,onclick:edit},cls==='none'?'Isi nama':'Ubah nama'):null);
-const orgStatus=(u,i,B)=>!u.inBudget&&B?'Tidak ada di budget':u.total===0&&u.start!=null&&u.start>i?'Mulai '+MONTHS[u.start]:u.id==null?'Belum terdaftar':!u.on?'Nonaktif':'';
+const orgStatus=(u,i,B)=>u.info?u.info:!u.inBudget&&B?'Tidak ada di budget':u.total===0&&u.start!=null&&u.start>i?'Mulai '+MONTHS[u.start]:u.tag?u.tag:u.id==null?'Belum terdaftar':!u.on?'Nonaktif':'';
 const shortName=n=>n.replace(/^(TIGALAPAN\s*KAOS|TIGALAPAN|MAMU)\s+(?=\S)/i,'');
 const initials=n=>n.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('');
 /* satu jabatan beserta kotak nama tiap orang; tempel daftar dari Excel mengisi kotak berikutnya */
@@ -315,41 +333,43 @@ function orgRole(u,[k,l],dirty){const names=u.names[k],grid=el('div',{class:'org
   for(let j=0;j<n;j++)grid.append(slot(j,j>=u.plan[k]));
   return el('div',{class:'org-node org-role'},el('div',{class:'org-rhead'},el('b',{},l),el('span',{},u.plan[k]+' orang'),orgGap(u.plan[k],u.act?.[k])),grid,
     M.edit?el('button',{type:'button',class:'btn sm',onclick:()=>{const s=slot(grid.children.length,true);grid.append(s);s.firstChild.focus();}},'+ Tambah orang'):null);}
-const orgBrand=u=>/MAMU/i.test(u.brand||'')?'b-m':/TIGALAPAN/i.test(u.brand||'')?'b-t':'b-n';
+const orgBrand=u=>u.tag?'b-new':/MAMU/i.test(u.brand||'')?'b-m':/TIGALAPAN/i.test(u.brand||'')?'b-t':'b-n';
 function orgView(c,si,comp){const box=el('div',{class:'mpp-body org-body'}),i=M.orgMonth-1,B=budgetOf(c),roles=B?BROLES:ROLES,units=orgUnits(c,si,comp),per=MONTHS[i]+' '+M.planYear,src=B?'budget':'plan';
   const sum=l=>l.reduce((a,u)=>a+u.total,0),one=units.find(u=>u.key===(M.org??String(M.store)))||null,nSpv=new Set([...activeSpv(),...units.map(u=>u.spv).filter(Boolean)]).size;
-  const home=()=>{M.org=null;M.store='all';show();},mgrName=u=>u.mgr?personLabel(u.mgr):personLabel(units.find(x=>x.mgr)?.mgr||'')||'Belum diisi';
+  const home=()=>{M.org=null;M.store='all';show();},mgrLabel=m=>m?B?.mgrName||personLabel(m):'Belum diisi',mgrName=u=>mgrLabel(u.mgr||units.find(x=>x.mgr)?.mgr);
   if(one){const u=one,save=el('button',{class:'btn pri',type:'button',disabled:''},'Simpan nama'),node=r=>orgRole(u,r,()=>{save.disabled=false;});
     const has=([k])=>M.edit||u.plan[k]>0||u.act?.[k]>0,lead=roles.slice(0,2).filter(has),team=roles.slice(2).filter(has),leave=()=>save.disabled||confirm('Ada nama yang belum disimpan. Kembali tanpa menyimpan?');
     save.onclick=async()=>{if(guard())return;save.disabled=true;const got=Object.fromEntries(roles.map(([k])=>[k,[...box.querySelectorAll('input[data-role="'+k+'"]')].map(x=>x.value.trim().replace(/\s+/g,' ')).filter(Boolean)]));
       try{await orgSave(cc=>{const host=u.id!=null?(cc.names=cc.names||{}):cc.budget[M.planYear].units[u.unit],at=u.id!=null?u.id:'names';host[at]=Object.assign({},host[at],got);if(!Object.values(host[at]).some(x=>x.length))delete host[at];});toast('Nama tersimpan.');show();}
       catch(e){toast('Gagal simpan: '+e.message);save.disabled=false;}};
-    const chain=el('div',{class:'org-chain'},el('div',{class:'org-up'},orgHead('mgr','Operation Manager',mgrName(u),'',u.mgr&&(()=>orgPerson('MGR',u.mgr))),line('x'),orgHead(u.spv?'spv':'none','SPV Area',u.spv?spvLabel(u.spv):'Belum ada SPV','',u.spv&&(()=>orgPerson('SPV',u.spv))),line('x')),
+    const chain=el('div',{class:'org-chain'},el('div',{class:'org-up'},orgHead('mgr','Operation Manager',mgrName(u),'',u.mgr&&(()=>orgPerson('MGR',u.mgr))),line('x'),orgHead(u.spv?'spv':'none',areaKind(B,u.spv),u.spv?areaName(B,u.spv):'Belum ada SPV','',u.spv&&(()=>orgPerson('SPV',u.spv))),line('x')),
       el('div',{class:'org-node org-storebig '+orgBrand(u)},el('small',{},[u.brand,u.zona,orgStatus(u,i,B)].filter(Boolean).join(' · ')),el('b',{},u.name),el('span',{},u.total+' orang'),M.edit?el('button',{type:'button',class:'btn sm',onclick:()=>{if(leave())orgEdit(u,c,si,comp);}},'Ubah SPV & '+src):null));
     const stack=[chain,...lead.flatMap(r=>[line(),node(r)])];
     if(team.length)stack.push(line(),el('div',{class:'org-team',style:'--n:'+team.length},...team.map((r,j)=>el('div',{class:'org-leg'+(j===0?' first':'')+(j===team.length-1?' last':'')},line('h'),team.length>1?line():null,node(r)))));
     box.append(el('div',{class:'rowline org-crumb'},el('button',{class:'btn',type:'button',onclick:()=>{if(leave())home();}},'← Semua toko'),el('span',{class:'sub'},M.edit?'Isi nama lalu klik Simpan nama. Daftar nama dari Excel bisa ditempel sekaligus.':src+' '+per),el('span',{class:'spacer'}),M.edit?save:null),
       card('Struktur '+u.name,per,el('div',{class:'org-scroll'},el('div',{class:'org-stack'},...stack))));return box;}
-  const open=units.filter(u=>u.total>0),named=units.reduce((a,u)=>a+u.named,0),stat=(v,l)=>el('span',{},el('b',{},String(v)),' '+l);
-  const bar=el('div',{class:'org-bar'},el('div',{class:'org-stats'},stat(sum(units)+(B?N(B.mgr)+N(B.spv):0),'orang, '+src+' '+per),stat(B?nSpv+' dari '+N(B.spv):nSpv,'SPV terisi'),stat(open.length,'unit buka'+(open.length<units.length?', '+(units.length-open.length)+' belum':'')),stat(named,'nama karyawan terisi')),
-    el('div',{class:'org-legend'},el('span',{},el('i',{class:'org-k b-t'}),'Tigalapan'),el('span',{},el('i',{class:'org-k b-m'}),'Mamu')));
+  const real=units.filter(u=>!u.info),open=real.filter(u=>u.total>0),named=units.reduce((a,u)=>a+u.named,0),stat=(v,l)=>el('span',{},el('b',{},String(v)),' '+l);
+  const bar=el('div',{class:'org-bar'},el('div',{class:'org-stats'},stat(sum(units)+(B?N(B.mgr)+N(B.spv):0),'orang, '+src+' '+per),stat(B?nSpv+' dari '+N(B.spv):nSpv,'SPV terisi'),stat(open.length,'unit buka'+(open.length<real.length?', '+(real.length-open.length)+' belum':'')),stat(named,'nama karyawan terisi')),
+    el('div',{class:'org-legend'},el('span',{},el('i',{class:'org-k b-t'}),'Tigalapan'),el('span',{},el('i',{class:'org-k b-m'}),'Mamu'),units.some(u=>u.tag)?el('span',{},el('i',{class:'org-k b-new'}),'Toko baru'):null));
+  const diff=B?.areas?orgDiff(B):[];
+  if(M.edit&&diff.length)box.append(el('div',{class:'rowline org-crumb'},el('span',{class:'sub'},diff.length+' toko di aplikasi masih memakai SPV lama.'),el('button',{type:'button',class:'btn',onclick:()=>orgApply(B)},'Terapkan susunan SPV '+M.planYear+' ke aplikasi')));
   if(M.edit)box.append(el('p',{class:'note'},'Buka folder toko untuk mengisi nama. Seret folder ke SPV lain untuk memindahkan toko.'));
   const folder=u=>{const st=orgStatus(u,i,B),open=()=>{if(u.id!=null&&u.on)M.store=u.id;else M.org=u.key;show();},/* bukan <button>: Salin PNG membuang semua tombol */f=el('div',{role:'button',tabindex:'0',class:'org-folder '+orgBrand(u)+(u.total?'':' idle'),draggable:M.edit?'true':null,title:u.name+(u.zona?' · '+u.zona:''),'aria-label':'Buka struktur '+u.name+', '+u.total+' orang',onclick:open,onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}}},
       el('i',{class:'org-tab','aria-hidden':'true'}),el('span',{class:'org-fbody'},el('span',{class:'org-fnum'},el('small',{},st||(/MAMU/i.test(u.brand||'')?'Mamu':/TIGALAPAN/i.test(u.brand||'')?'Tigalapan':'')),u.total?el('strong',{},(u.act?u.actTotal+'/':'')+u.total):null),el('b',{},shortName(u.name)),u.act&&u.total?el('span',{class:'org-meter'},el('i',{style:'width:'+Math.min(100,u.actTotal/u.total*100).toFixed(0)+'%'})):null));
     if(M.edit){f.ondragstart=e=>{M.drag=u;e.dataTransfer.setData('text/plain',u.name);e.dataTransfer.effectAllowed='move';f.classList.add('drag');};f.ondragend=()=>{M.drag=null;f.classList.remove('drag');};}
     return f;};
-  for(const t of orgTree(units)){const all=t.cols.flatMap(g=>g.list),vacant=B&&t.main?Math.max(0,N(B.spv)-nSpv):0;
+  for(const t of orgTree(units,B)){const all=t.cols.flatMap(g=>g.list),vacant=B&&t.main?Math.max(0,N(B.spv)-nSpv):0;
     const cols=t.cols.map(g=>({w:g.spv?(g.list.length?'1.55 1 0;min-width:270px':'.75 1 0;min-width:180px'):'1 1 0;min-width:200px',g}));
     for(let v=0;v<vacant;v++)cols.splice(cols.filter(x=>x.g?.spv).length,0,{w:'0 0 142px',g:null});
     const nodes=cols.map(({g,w},j)=>{const style='flex:'+w,cls='org-col'+(j===0?' first':'')+(j===cols.length-1?' last':'');
       if(!g)return el('section',{class:cls,style},line('h'),line(),orgHead('none','SPV Area','Belum terisi','1 posisi di budget',()=>orgPerson('SPV','')));
-      const col=el('section',{class:cls,style,'aria-label':g.spv?spvLabel(g.spv):'Belum ada SPV'},line('h'),line(),
-        orgHead(g.spv?'spv':'none','SPV Area',g.spv?spvLabel(g.spv):'Belum ada SPV',g.list.length+' unit · '+sum(g.list)+' orang',g.spv&&(()=>orgPerson('SPV',g.spv))),line(),
+      const col=el('section',{class:cls,style,'aria-label':g.spv?areaName(B,g.spv):'Belum ada SPV'},line('h'),line(),
+        orgHead(g.spv?'spv':'none',areaKind(B,g.spv),g.spv?areaName(B,g.spv):'Belum ada SPV',g.list.length+' unit · '+sum(g.list)+' orang',g.spv&&(()=>orgPerson('SPV',g.spv))),line(),
         el('div',{class:'org-tray'+(g.spv?'':' few')},...(g.list.length?g.list.map(folder):[el('p',{class:'org-empty'},M.edit?'Seret folder toko ke sini':'Belum memegang toko')])));
       if(M.edit){col.ondragover=e=>{if(!M.drag)return;e.preventDefault();col.classList.add('over');};col.ondragleave=e=>{if(!col.contains(e.relatedTarget))col.classList.remove('over');};
         col.ondrop=e=>{e.preventDefault();col.classList.remove('over');const u=M.drag;M.drag=null;orgDrop(u,g.spv,t.mgr);};}
       return col;});
-    box.append(card('Struktur organisasi','klik folder toko untuk membuka susunan dan nama karyawannya',t.main?bar:null,el('div',{class:'org-scroll'},el('div',{class:'org-tree'},orgHead('mgr','Operation Manager',t.mgr?personLabel(t.mgr):'Belum diisi',all.length+' unit · '+sum(all)+' orang di toko',t.mgr&&(()=>orgPerson('MGR',t.mgr))),line(),
+    box.append(card('Struktur organisasi','klik folder toko untuk membuka susunan dan nama karyawannya',t.main?bar:null,el('div',{class:'org-scroll'},el('div',{class:'org-tree'},orgHead('mgr','Operation Manager',mgrLabel(t.mgr),all.length+' unit · '+sum(all)+' orang di toko',t.mgr&&(()=>orgPerson('MGR',t.mgr))),line(),
       /* flex, bukan grid: Salin PNG menyamakan lebar kolom grid */el('div',{class:'org-cols'},...nodes)))));}
   return box;}
 
@@ -396,7 +416,7 @@ window.MPP112={show,compose,solve,cfg};
 const css=document.createElement('style');css.textContent=`.mpp-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.mpp-tab{border:1px solid var(--ring);background:var(--surface);border-radius:999px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;color:var(--ink)}.mpp-tab.on{background:var(--accent,#4f46e5);border-color:var(--accent,#4f46e5);color:#fff}
 .mpp-body{display:flex;flex-direction:column;gap:14px}.mpp-months{display:grid;grid-template-columns:repeat(12,minmax(70px,1fr));gap:6px;overflow-x:auto}.mpp-mon{display:flex;flex-direction:column;align-items:center;gap:4px;border:2px solid var(--ring);border-radius:12px;padding:8px 4px;background:var(--surface);cursor:pointer;font:inherit;color:var(--ink)}.mpp-mon small{font-size:10.5px;color:var(--muted)}.mpp-man{color:#b45309!important;font-weight:700}
 .mpp-bars{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;align-items:end;height:220px;padding-top:8px}.mpp-bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}.mpp-bar span{width:70%;min-height:3px;border-radius:6px 6px 0 0}.mpp-bar b{font-size:12px}.mpp-bar small{font-size:11px;color:var(--muted)}.mpp-filters{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.mpp-filters select{min-width:200px}.mpp-gridwrap{border:1px solid var(--ring);border-radius:12px}.mpp-gridwrap .tw{margin:0}.mpp-grid{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}.mpp-grid th{position:sticky;top:0;z-index:2;background:var(--surface-2);padding:7px 6px;text-align:center;font-size:11px;white-space:nowrap;border-bottom:1px solid var(--ring)}.mpp-grid td{padding:3px 4px;border-bottom:1px solid var(--ring);text-align:center;white-space:nowrap}.mpp-grid td:first-child,.mpp-grid th:first-child{text-align:left}.mpp-grid .mpp-store{font-weight:700;vertical-align:top;background:var(--surface);min-width:150px;white-space:normal}.mpp-grid input{width:52px;padding:4px 5px;text-align:center;border:1px solid var(--ring);border-radius:7px;background:var(--surface);font:inherit;color:var(--ink)}.mpp-grid input::placeholder{color:var(--ink);opacity:.75}.mpp-grid input.ov{background:#fff7ed;border-color:#fb923c;color:#9a3412;font-weight:700}.mpp-grid input.dirty{box-shadow:0 0 0 2px #fdba74}.mpp-grid .mpp-sub td{background:var(--surface-2);font-weight:700}.mpp-sd{display:block;width:6px;height:6px;border-radius:50%;margin:3px auto 0}.mpp-actions{margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center}.mpp-editnote{margin:0 0 10px}.mpp-ovtxt{color:#c2410c;font-weight:800}.mpp-grid input:disabled{background:transparent;border-color:transparent;opacity:1;color:var(--ink)}.mpp-grid input.ov:disabled{color:#c2410c;font-weight:800;background:transparent}.mpp-grid input.mpp-time{width:118px}.mpp-grid tfoot td{background:var(--surface-2);font-weight:700;position:sticky;bottom:0}.mpp-off td{opacity:.55}.mpp-chip{display:inline-block;border:1px solid;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}.mpp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 14px}
-.b-t{--b:var(--s3)}.b-m{--b:var(--accent)}.b-n{--b:var(--muted)}
+.b-t{--b:var(--s3)}.b-m{--b:var(--accent)}.b-n{--b:var(--muted)}.b-new{--b:#d97706}
 .org-phead{margin-bottom:8px!important;flex-wrap:nowrap!important;align-items:end}.org-phead h1{font-size:24px!important;margin:0}.org-phead .mpp-filters{flex-wrap:nowrap;gap:8px}.org-phead .mpp-filters select{min-width:112px}.org-phead .mpp-filters .btn{white-space:nowrap}
 .org-body{gap:10px}.org-bar{margin:0 0 8px;display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap}.org-stats{display:flex;gap:4px 22px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2)}.org-stats b{font-size:17px;color:var(--ink)}.org-legend{display:flex;gap:14px;margin-left:auto;font-size:12px;color:var(--ink-2)}.org-legend>span{display:inline-flex;align-items:center;gap:6px}.org-k{width:14px;height:10px;border-radius:3px;background:var(--b)}
 .org-scroll{overflow-x:auto;padding:2px 2px 6px}.org-tree,.org-stack{display:flex;flex-direction:column;align-items:center}

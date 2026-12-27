@@ -26,7 +26,9 @@ const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const brandOf=n=>/MAMU/i.test(n)?'MAMU':/TIGALAPAN/i.test(n)?'TIGALAPAN':'OTHER';
 const brandLbl=s=>s.brand==='MAMU'?'MAMU':s.brand==='TIGALAPAN'?'TIGALAPANKAOS':String(s.name||'').toUpperCase();
 const BRAND_C={MAMU:'#e07a3f',TIGALAPAN:'#5b5bd6',OTHER:'#0e9f6e'};
-const SPV_N={ILHAM:'Ilham · SPV Area 1',ZULTAN:'Zultan · SPV Area 2'};
+/* V122: daftar SPV dari tabel people, supaya SPV baru ikut tampil */
+const spvs=()=>{const p=(S.people||[]).filter(x=>x.role==='SPV'&&x.is_active!==false).map(x=>[String(x.name).toUpperCase(),x.label||x.name]);return p.length?p:[['ILHAM','SPV Ilham'],['ZULTAN','SPV Zultan']];};
+const spvName=k=>spvs().find(x=>x[0]===k)?.[1]||k;
 function overrides(){try{return JSON.parse(S.settings?.[KEY]||'{}')||{};}catch{return {};}}
 M.km=(a,b)=>km(a,b);function km(a,b){const R=6371,t=x=>x*Math.PI/180,dl=t(b[0]-a[0]),dn=t(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
 function cityOf(n){return norm(n).replace(/^(MAMU|TIGALAPANKAOS)\s+/,'').replace('BTP','MAKASSAR (BTP)').replace('TAMALATE','MAKASSAR (TAMALATE)');}
@@ -101,7 +103,7 @@ function pin(s){const c=BRAND_C[s.brand];return L.divIcon({className:'mp-pin',ic
  html:`<div class="mp-drop" style="--c:${c}"><span>${s.brand==='MAMU'?'M':'T'}</span></div><div class="mp-shadow"></div>`});}
 function popup(s){const g=`https://www.google.com/maps/dir/?api=1&destination=${s.ll[0]},${s.ll[1]}`;
  return `<div class="mp-pop"><div class="mp-pop-h" style="--c:${BRAND_C[s.brand]}">${esc(brandLbl(s))}</div><b>${esc(s.name)}</b>
- <p>${esc(s.address||'Alamat belum diisi')}</p><div class="mp-chips"><span>${esc(SPV_N[s.spv]||'SPV belum diatur')}</span><span>${s.dist<1?'Kantor pusat':Math.round(s.dist).toLocaleString('id-ID')+' km dari Makassar'}</span>${s.exact?'':'<span class="mp-approx">titik perkiraan</span>'}</div>
+ <p>${esc(s.address||'Alamat belum diisi')}</p><div class="mp-chips"><span>${esc(spvName(s.spv)||'SPV belum diatur')}</span><span>${s.dist<1?'Kantor pusat':Math.round(s.dist).toLocaleString('id-ID')+' km dari Makassar'}</span>${s.exact?'':'<span class="mp-approx">titik perkiraan</span>'}</div>
  <div class="mp-chips" style="margin-top:6px">${modesOf(s).map(m=>`<span style="background:${MODES[m].c}22;color:${MODES[m].c}">${MODES[m].icon} ${MODES[m].t}</span>`).join('')}</div>
  <div class="mp-act">${s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener">Google Maps</a>`:''}<a href="${g}" target="_blank" rel="noopener">Rute</a><a href="#" onclick="MAP103.street('${s.key}');return false">Street View</a></div>
  <div class="mp-act mp-act2"><a href="#" onclick="MAP103.tool('dist','${s.key}');return false">📏 Jarak ke toko lain</a><a href="#" onclick="MAP103.tool('air','${s.key}');return false">✈ Dari bandara</a><a href="#" onclick="MAP103.tool('bus','${s.key}');return false">🚌 Dari terminal</a><a href="#" onclick="MAP103.tool('port','${s.key}');return false">⚓ Dari pelabuhan</a><a href="#" onclick="MAPPOI104.open('${s.key}');return false">🏪 Sekitar</a></div>
@@ -129,7 +131,7 @@ function listPanel(host,list,vis){
  if(miss.length){host.append(el('div',{class:'mp-gh mp-miss-h'},'Belum ada titik · '+miss.length+' toko'));
   for(const s of miss)host.append(el('div',{class:'mp-item mp-miss'},el('span',{class:'mp-dot',style:'background:'+BRAND_C[s.brand]}),el('div',{},el('b',{},s.name),el('small',{},s.address||'Alamat belum diisi di menu Google Review'),s.address&&geoGet(s.key,String(s.address).trim())?el('small',{class:'mp-km'},'Alamat tidak ditemukan otomatis — taruh titik manual'):s.address?el('small',{class:'mp-km'},'Mencari titik dari alamat…'):'',
    el('span',{class:'rowline',style:'gap:6px;margin-top:4px'},el('button',{class:'btn sm',type:'button',onclick:()=>placeOnMap(s)},'📍 Klik di peta'),el('button',{class:'btn sm',type:'button',onclick:()=>editCoords(M.list||list,s.key)},'Isi lat, lng')))));}
- const groups=[['ILHAM','Area 1 · SPV Ilham'],['ZULTAN','Area 2 · SPV Zultan'],['','Belum ada SPV']];
+ const groups=[...spvs(),...[...new Set(vis.map(s=>s.spv||''))].filter(k=>k&&!spvs().some(x=>x[0]===k)).map(k=>[k,k]),['','Belum ada SPV']];
  for(const [k,t] of groups){const rows=vis.filter(s=>(s.spv||'')===k);if(!rows.length)continue;
   host.append(el('div',{class:'mp-gh'},t+' · '+rows.length+' toko'));
   for(const s of rows)host.append(el('button',{type:'button',class:'mp-item',onclick:()=>{const m=M.markers.get(s.key);if(!m)return;if(M.edit.on){M.map.flyTo(m.getLatLng(),18,{duration:0.8});return;}M.map.flyTo(s.ll,16,{duration:0.8});setTimeout(()=>m.openPopup(),850);}},
@@ -158,7 +160,7 @@ async function show(){
   el('div',{class:'mp-toolbar',role:'toolbar','aria-label':'Alat peta'},
    el('button',{class:'btn sm pri',onclick:()=>storeForm()},'＋ Tambah toko'),el('button',{class:'btn sm',onclick:()=>editCoords(list)},'Atur titik & jalur'),el('button',{class:'btn sm mp-editbtn',onclick:toggleEdit},M.edit.on?'Selesai geser':'✋ Geser penanda'),el('button',{class:'btn sm',onclick:()=>tool('dist')},'📏 Jarak antar toko'),el('button',{class:'btn sm',onclick:()=>tool('air')},'✈ Bandara → toko'),el('button',{class:'btn sm',onclick:()=>tool('bus')},'🚌 Terminal → toko'),el('button',{class:'btn sm',onclick:()=>tool('port')},'⚓ Pelabuhan → toko'),el('button',{class:'btn sm',onclick:()=>matrix(list)},'Tabel jarak'),el('button',{class:'btn sm',onclick:()=>window.MAPPOI104?.open()},'🏪 Sekitar toko'),el('button',{class:'btn sm',onclick:()=>document.getElementById('hd-v104')?.scrollIntoView({behavior:'smooth'})},'📅 Hari besar')),
   el('div',{class:'mp-stats'},...[['Toko',list.length],['Kota/kabupaten',cities.size],['MAMU',list.filter(s=>s.brand==='MAMU').length],['TIGALAPANKAOS',list.filter(s=>s.brand==='TIGALAPAN').length],...(list.some(s=>s.brand==='OTHER')||M.missing.length?[['Brand lain',list.filter(s=>s.brand==='OTHER').length+M.missing.filter(s=>s.brand==='OTHER').length]]:[]),['Terjauh dari Makassar',far.dist?Math.round(far.dist).toLocaleString('id-ID')+' km · '+far.city:'—']].map(([k,v])=>el('div',{class:'mp-stat'},el('span',{},k),el('b',{},String(v))))),
-  el('div',{class:'mp-bar'},q,sel('mp-brand',[['','Semua brand'],['MAMU','MAMU'],['TIGALAPAN','TIGALAPANKAOS'],['OTHER','Brand lain (mis. Bajuta)']],M.f.brand,v=>{M.f.brand=v;refresh();}),sel('mp-spv',[['','Semua SPV'],['ILHAM','SPV Ilham (Area 1)'],['ZULTAN','SPV Zultan (Area 2)']],M.f.spv,v=>{M.f.spv=v;refresh();}),
+  el('div',{class:'mp-bar'},q,sel('mp-brand',[['','Semua brand'],['MAMU','MAMU'],['TIGALAPAN','TIGALAPANKAOS'],['OTHER','Brand lain (mis. Bajuta)']],M.f.brand,v=>{M.f.brand=v;refresh();}),sel('mp-spv',[['','Semua SPV'],...spvs()],M.f.spv,v=>{M.f.spv=v;refresh();}),
    el('button',{class:'btn sm',onclick:()=>{M.f={brand:'',spv:'',q:'',modes:{darat:true,laut:true,udara:true}};show();}},'Tampilkan semua')),
   el('div',{class:'mp-modes',role:'group','aria-label':'Jalur distribusi'},el('b',{},'Jalur distribusi dari DC:'),...Object.entries(MODES).map(([k,m])=>{const c=el('input',{type:'checkbox'});c.checked=!!M.f.modes[k];c.onchange=()=>{M.f.modes[k]=c.checked;refresh();};return el('label',{class:'mp-mode'},c,el('i',{style:`--c:${m.c}`,class:'mp-mline mp-l-'+k}),m.icon+' '+m.t);})),
   M.poiBar=el('div',{class:'mp-poibar'}),
@@ -281,7 +283,7 @@ function storeForm(key){if(!master()){toast('Masuk sebagai Master untuk menambah
  const name=el('input',{type:'text',value:row.name||'',maxlength:80,placeholder:'mis. BAJUTA CLOTHING PANAKKUKANG'}),
   brand=el('select',{},...[['MAMU','MAMU'],['TIGALAPANKAOS','TIGALAPANKAOS'],['LAIN','Brand lain']].map(([v,t])=>el('option',{value:v,selected:(row.brand||'LAIN')===v?'':null},t))),
   city=el('input',{type:'text',value:row.city||'',maxlength:60,placeholder:'mis. MAKASSAR'}),
-  spv=el('select',{},...[['','Belum ada SPV'],['ILHAM','SPV Ilham (Area 1)'],['ZULTAN','SPV Zultan (Area 2)']].map(([v,t])=>el('option',{value:v,selected:(row.spv||'')===v?'':null},t))),
+  spv=el('select',{},...[['','Belum ada SPV'],...spvs()].map(([v,t])=>el('option',{value:v,selected:(row.spv||'')===v?'':null},t))),
   addr=el('input',{type:'text',value:row.address||'',maxlength:300,placeholder:'Alamat lengkap'}),url=el('input',{type:'url',value:row.maps_url||'',placeholder:'https://maps.app.goo.gl/… atau https://www.google.com/maps/…'}),
   co=el('input',{type:'text',value:row.lat!=null&&row.lat!==''?row.lat+', '+row.lng:'',placeholder:'-5.1270, 119.5030'}),err=el('p',{class:'note warn',role:'alert',hidden:''}),info=el('small',{class:'sub'});
  const parse=v=>{const m=String(v||'').replace(/[°()]/g,'').match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);if(!m)return null;const a=+m[1],b=+m[2];return Math.abs(a)<=12&&b>=94&&b<=142?[a,b]:null;};
