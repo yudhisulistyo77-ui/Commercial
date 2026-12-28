@@ -38,10 +38,10 @@ function decorateLogin(gate){
  const shell=gate.querySelector(':scope >.card'),form=shell?.querySelector('form');if(!shell||!form)return;
  gate.dataset.ui59Login='true';shell.classList.add('ui59-login-shell','ui59-enter');
  const hero=el('section',{class:'ui59-login-hero','aria-label':'Operation Departemen Tigalapan'}),brand=el('div',{class:'ui59-login-brand'});
- const logo=document.querySelector('.brand .mk img');if(logo){const copy=logo.cloneNode(false);copy.alt='CMC';brand.append(copy);}
+ const logo=document.querySelector('.brand .mk img');if(logo){const copy=logo.cloneNode(false);copy.alt='OPR';brand.append(copy);}
  brand.append(el('div',{},'OPERATION DEPARTEMEN',el('small',{},'Tigalapan Indonesia')));
  const words=el('div',{},el('h2',{},'Semua cabang. ',el('span',{},'Satu pandangan.')),el('p',{},'Pantau performa sales, kenali pelanggan, dan tentukan langkah berikutnya.'));
- const art=el('div',{'aria-hidden':'true',html:ART});hero.append(brand,words,art,el('div',{class:'ui59-login-foot'},el('i',{}),'Commercial management center'));
+ const art=el('div',{'aria-hidden':'true',html:ART});hero.append(brand,words,art,el('div',{class:'ui59-login-foot'},el('i',{}),'Operation management center'));
  const pane=el('div',{class:'ui59-login-form'}),heading=shell.querySelector(':scope >h1')||el('h1',{});heading.textContent='Selamat datang kembali';
  const description=shell.querySelector(':scope >p')||el('p',{});description.textContent='Masuk ke ruang kerja Anda dengan akun dari Master.';pane.append(heading,description,form);shell.replaceChildren(hero,pane);gate.prepend(controls());
  const password=form.querySelector('input[type=password]');if(password){const field=password.closest('.fld');if(field){field.classList.add('ui59-password-field');const toggle=el('button',{type:'button',class:'ui59-password-toggle','aria-label':'Tampilkan password','aria-pressed':'false',onclick:()=>{const show=password.type==='password';password.type=show?'text':'password';toggle.textContent=show?'Tutup':'Lihat';toggle.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password');toggle.setAttribute('aria-pressed',String(show));}},'Lihat');field.append(toggle);}}
