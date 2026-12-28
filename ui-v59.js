@@ -37,9 +37,9 @@ function decorateLogin(gate){
  if(!gate||gate.dataset.ui59Login)return;
  const shell=gate.querySelector(':scope >.card'),form=shell?.querySelector('form');if(!shell||!form)return;
  gate.dataset.ui59Login='true';shell.classList.add('ui59-login-shell','ui59-enter');
- const hero=el('section',{class:'ui59-login-hero','aria-label':'Commercial Tigalapan'}),brand=el('div',{class:'ui59-login-brand'});
+ const hero=el('section',{class:'ui59-login-hero','aria-label':'Operation Departemen Tigalapan'}),brand=el('div',{class:'ui59-login-brand'});
  const logo=document.querySelector('.brand .mk img');if(logo){const copy=logo.cloneNode(false);copy.alt='CMC';brand.append(copy);}
- brand.append(el('div',{},'COMMERCIAL',el('small',{},'Tigalapan Indonesia')));
+ brand.append(el('div',{},'OPERATION DEPARTEMEN',el('small',{},'Tigalapan Indonesia')));
  const words=el('div',{},el('h2',{},'Semua cabang. ',el('span',{},'Satu pandangan.')),el('p',{},'Pantau performa sales, kenali pelanggan, dan tentukan langkah berikutnya.'));
  const art=el('div',{'aria-hidden':'true',html:ART});hero.append(brand,words,art,el('div',{class:'ui59-login-foot'},el('i',{}),'Commercial management center'));
  const pane=el('div',{class:'ui59-login-form'}),heading=shell.querySelector(':scope >h1')||el('h1',{});heading.textContent='Selamat datang kembali';

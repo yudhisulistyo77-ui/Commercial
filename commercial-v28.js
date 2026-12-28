@@ -534,7 +534,7 @@ td.sticky1{overflow-wrap:break-word}
   V28.applyAccess = applyAccess;
   function showGate() {
     const login = masterLoginForm(async () => { $('#v28-gate')?.remove(); applyAccess(); });
-    login.node.querySelector('h2').textContent = 'Masuk ke Dashboard Commercial';
+    login.node.querySelector('h2').textContent = 'Masuk ke Dashboard Operation';
     login.node.querySelector('h2').nextElementSibling.textContent = 'Masukkan PIN yang diberikan master untuk melihat data.';
     document.body.append(el('div', { id: 'v28-gate', class: 'v28-gate' }, login.node));
     setTimeout(() => login.pin.focus(), 50);

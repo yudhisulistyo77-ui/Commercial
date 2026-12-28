@@ -63,7 +63,7 @@
   document.querySelector('#v28-gate')?.remove();
   if(document.querySelector('#login-v38'))return;
   async function boot(){document.querySelector('#v28-gate')?.remove();document.querySelector('#login-v38')?.remove();await loadAll();googleResume()}
-  const form=masterLoginForm(boot),status=el('p',{class:'note',role:'status'});form.node.append(status);const gate=el('div',{id:'login-v38',class:'v28-gate'},el('div',{class:'card'},el('h1',{},'Masuk Commercial'),el('p',{},'Gunakan email dan password akun dari Master.'),form.node));
+  const form=masterLoginForm(boot),status=el('p',{class:'note',role:'status'});form.node.append(status);const gate=el('div',{id:'login-v38',class:'v28-gate'},el('div',{class:'card'},el('h1',{},'Masuk Operation Departemen'),el('p',{},'Gunakan email dan password akun dari Master.'),form.node));
   document.body.append(gate);
   const epoch=window.AUTH58?.epoch;
   try{await masterResume();if(epoch===window.AUTH58?.epoch&&MASTER.verified&&gate.isConnected)await boot()}
